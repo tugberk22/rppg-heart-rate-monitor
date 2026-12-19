@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Visual Studio / VS Code
+.vs/
+*.user
+*.suo
+
+# Çıktılar / geçici videolar
+output/
+*.mp4
+*.avi
+
+# İşletim sistemi
+.DS_Store
+Thumbs.db
