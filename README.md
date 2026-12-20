@@ -69,3 +69,7 @@ rppg-heart-rate-monitor/
 └── tests/
     └── test_rppg.py       # Otomatik doğrulama testleri
 ```
+
+## Başlangıç ekranı (yeni)
+
+`py main.py` artık bir başlangıç ekranı açar: kullanıcı adınızı girip **Ölçümü Başlat** ile ölçüme geçersiniz, adınız ölçüm panelinde görünür. **Ayarlar** bölümünden ölçüm modunu (canlı kamera / demo), kamera numarasını, demo nabzını ve süresini değiştirebilirsiniz; ayarlar `~/.rppg_settings.json` dosyasına kaydedilir. Başlangıç ekranını atlamak için `py main.py --camera` kullanılabilir.

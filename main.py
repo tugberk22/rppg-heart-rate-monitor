@@ -1,7 +1,8 @@
 """Web Kamerasından Temassız Nabız Ölçer (rPPG) - Ana Giriş Noktası.
 
 Kullanım:
-    py main.py                      # Canlı webcam modu (varsayılan)
+    py main.py                      # Başlangıç ekranı (kullanıcı adı + ayarlar)
+    py main.py --camera             # Doğrudan canlı webcam modu
     py main.py --demo               # Kamerasız sentetik demo (72 BPM)
     py main.py --demo --bpm 88      # Farklı bir hedef BPM ile demo
     py main.py --video dosya.mp4    # Kayıtlı yüz videosu üzerinden ölçüm
@@ -18,7 +19,7 @@ from src.signal_processor import RPPGSignalProcessor
 from src.visualizer import RPPGHUDRenderer
 
 
-def run_demo(true_bpm: float = 72.0, duration: float = 20.0, headless: bool = False) -> float:
+def run_demo(true_bpm: float = 72.0, duration: float = 20.0, headless: bool = False, user_name: str = "") -> float:
     """Bilinen bir nabız değeriyle sentetik demo çalıştırır."""
     processor = RPPGSignalProcessor(window_seconds=15.0, min_seconds=5.0)
     renderer = RPPGHUDRenderer()
@@ -40,7 +41,7 @@ def run_demo(true_bpm: float = 72.0, duration: float = 20.0, headless: bool = Fa
                 frame,
                 rois,
                 last_estimate,
-                mode_label=f"DEMO (Hedef: {true_bpm:.0f} BPM)",
+                mode_label=_with_user(f"DEMO (Hedef: {true_bpm:.0f} BPM)", user_name),
             )
             cv2.imshow("Temassiz Nabiz Olcer (rPPG)", hud)
             key = cv2.waitKey(max(1, int(dt * 1000))) & 0xFF
@@ -63,7 +64,11 @@ def run_demo(true_bpm: float = 72.0, duration: float = 20.0, headless: bool = Fa
     return last_estimate.bpm
 
 
-def run_camera_or_video(source, mode_label: str) -> None:
+def _with_user(label: str, user_name: str) -> str:
+    return f"{user_name} | {label}" if user_name else label
+
+
+def run_camera_or_video(source, mode_label: str, user_name: str = "") -> None:
     """Webcam (source=0) veya video dosyası üzerinden canlı rPPG ölçümü yapar."""
     cap = cv2.VideoCapture(source)
     if not cap.isOpened():
@@ -72,6 +77,7 @@ def run_camera_or_video(source, mode_label: str) -> None:
             "Kamerasız test etmek için 'py main.py --demo' komutunu kullanabilirsiniz."
         )
 
+    mode_label = _with_user(mode_label, user_name)
     detector = FaceROIDetector()
     processor = RPPGSignalProcessor(window_seconds=15.0, min_seconds=5.0)
     renderer = RPPGHUDRenderer()
@@ -112,6 +118,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Web Kamerasından Temassız Nabız Ölçer (rPPG)"
     )
+    parser.add_argument("--camera", action="store_true", help="Başlangıç ekranı olmadan canlı kamerayı aç")
     parser.add_argument("--demo", action="store_true", help="Kamerasız sentetik demo modunda çalıştır")
     parser.add_argument("--bpm", type=float, default=72.0, help="Demo modunda kullanılacak gerçek BPM değeri")
     parser.add_argument("--video", type=Path, help="Bir video dosyası üzerinden nabız analizi yap")
@@ -128,8 +135,21 @@ def main() -> None:
         if not args.video.exists():
             raise FileNotFoundError(f"Video dosyası bulunamadı: {args.video}")
         run_camera_or_video(str(args.video), mode_label=f"VIDEO ({args.video.name})")
-    else:
+    elif args.camera:
         run_camera_or_video(args.camera_index, mode_label="CANLI KAMERA")
+    else:
+        from src.launcher import run_launcher
+
+        settings = run_launcher()
+        if settings is None:
+            return
+        name = settings["user_name"]
+        print(f"Merhaba {name}!")
+        if settings["mode"] == "demo":
+            run_demo(true_bpm=float(settings["demo_bpm"]),
+                     duration=float(settings["demo_duration"]), user_name=name)
+        else:
+            run_camera_or_video(int(settings["camera_index"]), mode_label="CANLI KAMERA", user_name=name)
 
 
 if __name__ == "__main__":
