@@ -59,6 +59,11 @@ class RPPGHUDRenderer:
             cv2.rectangle(overlay, (rx, ry), (rx + rw, ry + rh), (34, 210, 120), -1)
             cv2.rectangle(out, (rx, ry), (rx + rw, ry + rh), (52, 235, 145), 2, cv2.LINE_AA)
 
+        # Kulak ve boğaz bölgeleri (mavi tonda)
+        for _name, (rx, ry, rw, rh) in getattr(rois, "extra_regions", []):
+            cv2.rectangle(overlay, (rx, ry), (rx + rw, ry + rh), (235, 170, 60), -1)
+            cv2.rectangle(out, (rx, ry), (rx + rw, ry + rh), (250, 190, 80), 2, cv2.LINE_AA)
+
         cv2.addWeighted(overlay, 0.22, out, 0.78, 0, out)
         return out
 

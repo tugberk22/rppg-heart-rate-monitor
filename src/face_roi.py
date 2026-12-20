@@ -1,11 +1,11 @@
-"""Yüz tespiti ve alın / yanak cilt bölgesi (ROI) seçimi modülü.
+"""Yüz tespiti ve alın / yanak / kulak / boğaz cilt bölgesi (ROI) seçimi modülü.
 
 Haar Cascade ile yüz kutusunu bulur, çerçeve titremesini azaltmak için
 üstel hareketli ortalama (EMA) uygular ve alın + iki yanak bölgesinden
 yalnızca cilt piksellerinin ortalama yeşil kanal değerini hesaplar.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 import cv2
 import numpy as np
@@ -22,6 +22,8 @@ class FaceROIs:
     right_cheek: Rect
     green_mean: float
     skin_pixel_count: int
+    # Ek bölgeler: kulaklar ve boğaz (karotis). Yalnızca yeterli cilt görünürse kullanılır.
+    extra_regions: List[Tuple[str, Rect]] = field(default_factory=list)
 
 
 class FaceROIDetector:
@@ -80,6 +82,32 @@ class FaceROIDetector:
         if skin_pixels.size >= max(25, int(green.size * 0.25)):
             return float(np.mean(skin_pixels)), int(skin_pixels.size)
         return float(np.mean(green)), int(green.size)
+
+    @staticmethod
+    def _skin_fraction(roi_bgr: np.ndarray) -> float:
+        if roi_bgr.size == 0:
+            return 0.0
+        ycrcb = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2YCrCb)
+        mask = cv2.inRange(
+            ycrcb,
+            np.array([40, 130, 75], dtype=np.uint8),
+            np.array([255, 178, 132], dtype=np.uint8),
+        )
+        return float(np.count_nonzero(mask)) / float(mask.size)
+
+    @staticmethod
+    def extra_region_rects(face_box: Rect) -> List[Tuple[str, Rect, float]]:
+        """Kulak ve boğaz bölgelerini yüz kutusuna göre konumlandırır (ad, kutu, ağırlık)."""
+        fx, fy, fw, fh = face_box
+        ear_w, ear_h = int(fw * 0.13), int(fh * 0.26)
+        ear_y = fy + int(fh * 0.36)
+        return [
+            # Kulak memesi/kepçesi: yüz kutusunun hemen dışında, göz-burun hizasında
+            ("Sol kulak", (fx - int(fw * 0.10), ear_y, ear_w, ear_h), 0.6),
+            ("Sağ kulak", (fx + fw - int(fw * 0.03), ear_y, ear_w, ear_h), 0.6),
+            # Boğaz / karotis: çenenin altında, nabız atımının güçlü olduğu bölge
+            ("Boğaz", (fx + int(fw * 0.30), fy + fh + int(fh * 0.06), int(fw * 0.40), int(fh * 0.24)), 0.9),
+        ]
 
     def detect(self, bgr_frame: np.ndarray) -> Optional[FaceROIs]:
         """Karedeki en büyük yüzü bulup alın ve yanak ROI değerlerini döndürür."""
@@ -151,6 +179,23 @@ class FaceROIDetector:
                 total_weight += weight
                 total_pixels += count
 
+        # Kulak ve boğaz: yalnızca bölgenin büyük kısmı cilt ise (saç/arka plan/yaka değilse) ekle
+        extras: List[Tuple[str, Rect]] = []
+        for name, raw_rect, weight in self.extra_region_rects((fx, fy, fw, fh)):
+            rect = self._clip_rect(raw_rect, img_w, img_h)
+            if rect is None:
+                continue
+            rx, ry, rw, rh = rect
+            roi = bgr_frame[ry : ry + rh, rx : rx + rw]
+            if self._skin_fraction(roi) < 0.45:
+                continue
+            mean_g, count = self._extract_skin_green_mean(roi)
+            if mean_g is not None and count > 0:
+                weighted_sum += mean_g * weight
+                total_weight += weight
+                total_pixels += count
+                extras.append((name, rect))
+
         if total_weight == 0.0:
             return None
 
@@ -161,6 +206,7 @@ class FaceROIDetector:
             right_cheek=right_cheek,
             green_mean=weighted_sum / total_weight,
             skin_pixel_count=total_pixels,
+            extra_regions=extras,
         )
 
     def reset(self) -> None:

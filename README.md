@@ -73,3 +73,7 @@ rppg-heart-rate-monitor/
 ## Başlangıç ekranı (yeni)
 
 `py main.py` artık bir başlangıç ekranı açar: kullanıcı adınızı girip **Ölçümü Başlat** ile ölçüme geçersiniz, adınız ölçüm panelinde görünür. **Ayarlar** bölümünden ölçüm modunu (canlı kamera / demo), kamera numarasını, demo nabzını ve süresini değiştirebilirsiniz; ayarlar `~/.rppg_settings.json` dosyasına kaydedilir. Başlangıç ekranını atlamak için `py main.py --camera` kullanılabilir.
+
+## Kulak ve boğaz bölgeleri (yeni)
+
+Alın ve yanaklara ek olarak artık iki kulak ve boğaz (karotis atardamarı) bölgesinden de sinyal toplanır. Bu bölgeler ekranda mavi kutuyla gösterilir. Saç, yaka veya arka plan ile kapanıp yeterince cilt görünmüyorsa (cilt oranı %45'in altındaysa) o bölge o karede hesaba katılmaz, böylece ölçüm bozulmaz. En iyi sonuç için kulakları açıkta bırakın, boynu görünecek şekilde kameraya karşıdan bakın ve ortamı iyi aydınlatın.

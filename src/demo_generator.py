@@ -51,6 +51,10 @@ def render_synthetic_face_frame(
 
     # Omuz silüeti
     cv2.ellipse(frame, (cx, height - 10), (150, 95), 0, 180, 360, (55, 65, 85), -1, cv2.LINE_AA)
+    # Boyun ve kulaklar
+    cv2.rectangle(frame, (cx - 46, cy + 100), (cx + 46, cy + 200), (skin_b, skin_g, skin_r), -1)
+    cv2.ellipse(frame, (cx - 100, cy), (16, 32), 0, 0, 360, (skin_b, skin_g, skin_r), -1, cv2.LINE_AA)
+    cv2.ellipse(frame, (cx + 100, cy), (16, 32), 0, 0, 360, (skin_b, skin_g, skin_r), -1, cv2.LINE_AA)
     # Yüz ovali
     cv2.ellipse(frame, (cx, cy), (98, 128), 0, 0, 360, (skin_b, skin_g, skin_r), -1, cv2.LINE_AA)
     # Saç
@@ -73,5 +77,10 @@ def render_synthetic_face_frame(
         right_cheek=right_cheek,
         green_mean=green_val,
         skin_pixel_count=4200,
+        extra_regions=[
+            ("Sol kulak", (cx - 112, cy - 22, 22, 44)),
+            ("Sağ kulak", (cx + 90, cy - 22, 22, 44)),
+            ("Boğaz", (cx - 36, cy + 140, 72, 48)),
+        ],
     )
     return frame, rois
