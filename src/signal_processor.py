@@ -1,4 +1,10 @@
-"""rPPG sinyal işleme modülü: zaman serisi, trend temizleme ve FFT bant geçiren filtre.
+"""rPPG sinyal işleme modülü: POS algoritması, trend temizleme ve FFT bant geçiren filtre.
+
+Kamera RGB ortalamaları verildiğinde Wang ve ark. (2017) "Plane-Orthogonal-to-Skin"
+(POS) yöntemiyle cilt tonu ve ışık değişimlerinden arındırılmış nabız sinyali
+çıkarılır; yalnızca yeşil kanal verilirse klasik yeşil kanal yöntemi kullanılır.
+Tepe frekansı parabolik interpolasyonla alt-bin hassasiyetinde bulunur, harmonik
+hatası düzeltilir ve medyan filtre ile ani sıçramalar bastırılır.
 
 Alın ve yanak bölgesinden toplanan yeşil kanal ortalamalarını eşit zaman
 aralıklarına yeniden örnekler, yavaş ışık değişimlerini (trend) kaldırır,
@@ -8,7 +14,7 @@ canlı nabız dalgasını ve tahmini BPM değerini hesaplar.
 
 from collections import deque
 from dataclasses import dataclass
-from typing import Deque, Optional, Tuple
+from typing import Deque, Optional, Sequence, Tuple
 import numpy as np
 
 
@@ -24,6 +30,7 @@ class PulseEstimate:
     freqs_bpm: np.ndarray            # FFT frekans ekseni (BPM cinsinden)
     spectrum: np.ndarray             # Bant içi normalize edilmiş güç spektrumu
     status_message: str              # Kullanıcıya gösterilecek kısa Türkçe durum
+    method: str = "GREEN"            # Kullanılan yöntem: "POS" veya "GREEN"
 
 
 def _next_power_of_two(n: int) -> int:
@@ -31,6 +38,32 @@ def _next_power_of_two(n: int) -> int:
     while p < n:
         p <<= 1
     return p
+
+
+def pos_projection(rgb: np.ndarray, fs: float, window_seconds: float = 1.6) -> np.ndarray:
+    """POS (Plane-Orthogonal-to-Skin) nabız sinyalini döndürür.
+
+    rgb: (N, 3) eşit aralıklı R, G, B ortalamaları. Kısa pencerelerde zamansal
+    normalizasyon yapılır, cilt düzlemine dik iki eksene izdüşüm alınır ve
+    alfa ayarlı toplamları örtüşerek eklenir (overlap-add).
+    """
+    n = rgb.shape[0]
+    win = max(8, int(round(window_seconds * fs)))
+    if n < win:
+        win = n
+    windows = np.lib.stride_tricks.sliding_window_view(rgb, win, axis=0)  # (K, 3, win)
+    means = windows.mean(axis=2, keepdims=True)
+    cn = windows / np.maximum(means, 1e-6)
+    s1 = cn[:, 1, :] - cn[:, 2, :]                       # G - B
+    s2 = -2.0 * cn[:, 0, :] + cn[:, 1, :] + cn[:, 2, :]  # -2R + G + B
+    alpha = s1.std(axis=1, keepdims=True) / np.maximum(s2.std(axis=1, keepdims=True), 1e-9)
+    h = s1 + alpha * s2
+    h = h - h.mean(axis=1, keepdims=True)
+
+    out = np.zeros(n, dtype=np.float64)
+    for k in range(h.shape[0]):
+        out[k : k + win] += h[k]
+    return out
 
 
 class RPPGSignalProcessor:
@@ -52,24 +85,35 @@ class RPPGSignalProcessor:
 
         self._timestamps: Deque[float] = deque()
         self._values: Deque[float] = deque()
+        self._rgb: Deque[Optional[Tuple[float, float, float]]] = deque()
         self._smoothed_bpm: Optional[float] = None
+        self._recent_bpms: Deque[float] = deque(maxlen=9)
 
-    def add_sample(self, timestamp: float, green_mean: float) -> None:
-        """Yeni bir (zaman, yeşil kanal ortalaması) örneği ekler."""
+    def add_sample(
+        self,
+        timestamp: float,
+        green_mean: float,
+        rgb: Optional[Sequence[float]] = None,
+    ) -> None:
+        """Yeni bir örnek ekler. rgb (R, G, B) verilirse POS yöntemi kullanılır."""
         if self._timestamps and timestamp <= self._timestamps[-1]:
             return
         self._timestamps.append(timestamp)
         self._values.append(green_mean)
+        self._rgb.append(tuple(float(v) for v in rgb) if rgb is not None else None)
 
         cutoff = timestamp - self.window_seconds
         while self._timestamps and self._timestamps[0] < cutoff:
             self._timestamps.popleft()
             self._values.popleft()
+            self._rgb.popleft()
 
     def reset(self) -> None:
         self._timestamps.clear()
         self._values.clear()
+        self._rgb.clear()
         self._smoothed_bpm = None
+        self._recent_bpms.clear()
 
     def analyze(self) -> PulseEstimate:
         """Mevcut tampon üzerinde FFT bant geçiren filtre çalıştırıp sonucu döndürür."""
@@ -111,7 +155,14 @@ class RPPGSignalProcessor:
         # Eşit zaman aralıklı yeniden örnekleme (webcam FPS dalgalanmasını giderir)
         fs = float(n - 1) / elapsed
         uniform_t = np.linspace(t[0], t[-1], n)
-        uniform_y = np.interp(uniform_t, t, y)
+        method = "GREEN"
+        if all(v is not None for v in self._rgb):
+            rgb = np.asarray(self._rgb, dtype=np.float64)
+            rgb_u = np.stack([np.interp(uniform_t, t, rgb[:, c]) for c in range(3)], axis=1)
+            uniform_y = pos_projection(rgb_u, fs)
+            method = "POS"
+        else:
+            uniform_y = np.interp(uniform_t, t, y)
 
         # Doğrusal trend temizleme (yavaş ışık değişimlerini bastırır)
         poly = np.polyfit(uniform_t - uniform_t[0], uniform_y, 1)
@@ -141,8 +192,11 @@ class RPPGSignalProcessor:
         filtered_wave = np.fft.irfft(sig_fft, n=n)
 
         # Görsel dalga formunu son ~6 saniyelik bölüme odakla
-        display_samples = min(len(filtered_wave), max(40, int(fs * 6.0)))
-        waveform = filtered_wave[-display_samples:]
+        # (FFT filtresinin kenar etkisini gizlemek için son ~0.4 sn atlanır)
+        tail = min(int(fs * 0.4), max(0, len(filtered_wave) - 40))
+        usable = filtered_wave[: len(filtered_wave) - tail] if tail > 0 else filtered_wave
+        display_samples = min(len(usable), max(40, int(fs * 6.0)))
+        waveform = usable[-display_samples:]
         w_max = float(np.max(np.abs(waveform)))
         if w_max > 1e-8:
             waveform = waveform / w_max
@@ -190,6 +244,23 @@ class RPPGSignalProcessor:
 
         peak_idx = int(np.argmax(band_power))
         peak_freq = float(band_freqs[peak_idx])
+
+        # Harmonik düzeltme: gerçek nabzın 2. harmoniği seçildiyse temel frekansa in
+        half_freq = peak_freq / 2.0
+        if half_freq >= self.low_hz:
+            half_idx = int(np.argmin(np.abs(band_freqs - half_freq)))
+            if band_power[half_idx] >= 0.6 * band_power[peak_idx]:
+                peak_idx = half_idx
+                peak_freq = float(band_freqs[peak_idx])
+
+        # Parabolik interpolasyon ile alt-bin hassasiyetinde tepe frekansı
+        if 0 < peak_idx < band_power.size - 1:
+            a, b, c = np.log(band_power[peak_idx - 1 : peak_idx + 2] + 1e-12)
+            denom = a - 2.0 * b + c
+            if abs(denom) > 1e-12:
+                offset = float(np.clip(0.5 * (a - c) / denom, -0.5, 0.5))
+                step = float(band_freqs[1] - band_freqs[0])
+                peak_freq = float(band_freqs[peak_idx]) + offset * step
         raw_bpm = peak_freq * 60.0
 
         # Sinyal kalitesi (SNR benzeri: tepe etrafındaki enerji / toplam bant içi enerji)
@@ -199,12 +270,15 @@ class RPPGSignalProcessor:
         snr_ratio = peak_energy / max(total_energy, 1e-12)
         confidence = float(np.clip(snr_ratio * 100.0, 0.0, 99.9))
 
-        # BPM yumuşatma (ekranda sayı zıplamasını azaltır)
+        # Medyan filtre (ani sıçramaları atar) + üstel yumuşatma (sayı zıplamasını azaltır)
+        if confidence >= 20.0 or not self._recent_bpms:
+            self._recent_bpms.append(raw_bpm)
+        robust_bpm = float(np.median(self._recent_bpms))
         if self._smoothed_bpm is None:
-            self._smoothed_bpm = raw_bpm
+            self._smoothed_bpm = robust_bpm
         else:
             alpha = self.bpm_smoothing if confidence >= 25.0 else self.bpm_smoothing * 0.4
-            self._smoothed_bpm = alpha * raw_bpm + (1.0 - alpha) * self._smoothed_bpm
+            self._smoothed_bpm = alpha * robust_bpm + (1.0 - alpha) * self._smoothed_bpm
 
         norm_spectrum = band_power / float(np.max(band_power) + 1e-12)
 
@@ -226,4 +300,5 @@ class RPPGSignalProcessor:
             freqs_bpm=band_freqs * 60.0,
             spectrum=norm_spectrum,
             status_message=status,
+            method=method,
         )

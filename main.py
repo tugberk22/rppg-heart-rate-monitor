@@ -33,7 +33,7 @@ def run_demo(true_bpm: float = 72.0, duration: float = 20.0, headless: bool = Fa
     for i in range(total_frames):
         t = i * dt
         frame, rois = render_synthetic_face_frame(t, true_bpm=true_bpm)
-        processor.add_sample(t, rois.green_mean)
+        processor.add_sample(t, rois.green_mean, rgb=rois.rgb_mean)
         last_estimate = processor.analyze()
 
         if not headless:
@@ -49,6 +49,7 @@ def run_demo(true_bpm: float = 72.0, duration: float = 20.0, headless: bool = Fa
                 break
             if key == ord("r"):
                 processor.reset()
+                renderer.reset_stats()
 
     if not headless:
         cv2.destroyAllWindows()
@@ -96,7 +97,7 @@ def run_camera_or_video(source, mode_label: str, user_name: str = "") -> None:
             now = time.perf_counter() - start_time
             rois = detector.detect(frame)
             if rois is not None:
-                processor.add_sample(now, rois.green_mean)
+                processor.add_sample(now, rois.green_mean, rgb=rois.rgb_mean)
 
             estimate = processor.analyze()
             hud = renderer.render(frame, rois, estimate, mode_label=mode_label)
@@ -108,6 +109,7 @@ def run_camera_or_video(source, mode_label: str, user_name: str = "") -> None:
             if key == ord("r"):
                 detector.reset()
                 processor.reset()
+                renderer.reset_stats()
                 start_time = time.perf_counter()
     finally:
         cap.release()

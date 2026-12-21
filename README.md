@@ -77,3 +77,10 @@ rppg-heart-rate-monitor/
 ## Kulak ve boğaz bölgeleri (yeni)
 
 Alın ve yanaklara ek olarak artık iki kulak ve boğaz (karotis atardamarı) bölgesinden de sinyal toplanır. Bu bölgeler ekranda mavi kutuyla gösterilir. Saç, yaka veya arka plan ile kapanıp yeterince cilt görünmüyorsa (cilt oranı %45'in altındaysa) o bölge o karede hesaba katılmaz, böylece ölçüm bozulmaz. En iyi sonuç için kulakları açıkta bırakın, boynu görünecek şekilde kameraya karşıdan bakın ve ortamı iyi aydınlatın.
+
+## Doğruluk, performans ve arayüz güncellemesi (21.12.2026)
+
+- **POS algoritması:** Nabız artık yalnızca yeşil kanaldan değil, cilt piksellerinin R, G, B ortalamalarından Wang ve ark. (2017) "Plane-Orthogonal-to-Skin" yöntemiyle çıkarılıyor. Bu yöntem ışık titremesini ve küçük baş hareketlerini büyük ölçüde bastırır. Işık dalgalanmalı sentetik testte ortalama hata yeşil kanal yönteminde 25 BPM iken POS ile 0,1 BPM'ye indi.
+- **Daha hassas BPM:** Spektrum tepesi parabolik interpolasyonla alt-bin hassasiyetinde bulunuyor, nabzın 2. harmoniği yanlışlıkla seçilirse temel frekansa düzeltiliyor ve son tahminlerin medyanı alınarak ani sıçramalar atılıyor.
+- **Performans:** Yüz tespiti her karede değil, yarı çözünürlükte ve 3 karede bir yapılıyor; aradaki karelerde yumuşatılmış yüz kutusu kullanılıyor. Cilt ortalamaları `cv2.mean` ile maskeli olarak hesaplanıyor.
+- **Yeni arayüz:** Kart tasarımlı koyu panel, nabızla atan kalp simgesi, Düşük / Normal / Yüksek etiketi, oturum Min / Ort / Maks değerleri ve kullanılan yöntemi gösteren rozet. `r` tuşu istatistikleri de sıfırlar.

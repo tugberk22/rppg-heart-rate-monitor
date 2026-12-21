@@ -70,6 +70,13 @@ def render_synthetic_face_frame(
     right_cheek = (cx + 22, cy + 12, 46, 42)
 
     green_val = float(skin_g) + float(0.10 * np.sin(2.0 * np.pi * 0.15 * t))
+    # Gerçekçi RGB: nabız en çok yeşilde, daha az kırmızı/mavide; ortak ışık dalgalanması her kanalda
+    light = 1.0 + 0.02 * np.sin(2.0 * np.pi * 0.2 * t)
+    rgb_val = (
+        (skin_r + 0.35 * green_shift) * light,
+        (148.0 + green_shift) * light,
+        (skin_b + 0.15 * green_shift) * light,
+    )
     rois = FaceROIs(
         face_box=face_box,
         forehead=forehead,
@@ -77,6 +84,7 @@ def render_synthetic_face_frame(
         right_cheek=right_cheek,
         green_mean=green_val,
         skin_pixel_count=4200,
+        rgb_mean=tuple(float(v) for v in rgb_val),
         extra_regions=[
             ("Sol kulak", (cx - 112, cy - 22, 22, 44)),
             ("Sağ kulak", (cx + 90, cy - 22, 22, 44)),

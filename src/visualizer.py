@@ -1,7 +1,7 @@
 """Canlı rPPG arayüzünü (kamera görüntüsü + nabız dalgası + FFT spektrumu + BPM) çizen modül."""
 
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional, Tuple
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -24,6 +24,19 @@ FONT_BOLD_CANDIDATES = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 ]
 
+# Arayüz renk paleti (RGB)
+BG = (11, 17, 32)
+CARD = (22, 31, 50)
+BORDER = (45, 58, 82)
+TRACK = (38, 49, 70)
+TEXT = (241, 245, 249)
+MUTED = (148, 163, 184)
+FAINT = (100, 116, 139)
+GREEN = (74, 222, 128)
+AMBER = (250, 204, 21)
+RED = (248, 80, 96)
+BLUE = (56, 189, 248)
+
 
 def _load_font(size: int, bold: bool = False):
     for path in (FONT_BOLD_CANDIDATES if bold else FONT_CANDIDATES):
@@ -38,13 +51,20 @@ def _load_font(size: int, bold: bool = False):
 class RPPGHUDRenderer:
     """Kamera karesi ve sağ taraftaki canlı sinyal analiz panelini birleştirir."""
 
-    def __init__(self, panel_width: int = 380, frame_height: int = 480) -> None:
+    def __init__(self, panel_width: int = 400, frame_height: int = 480) -> None:
         self.panel_width = panel_width
         self.frame_height = frame_height
         self.font_title = _load_font(18, bold=True)
-        self.font_bpm = _load_font(44, bold=True)
-        self.font_label = _load_font(13, bold=True)
+        self.font_bpm = _load_font(46, bold=True)
+        self.font_unit = _load_font(15, bold=True)
+        self.font_label = _load_font(12, bold=True)
         self.font_small = _load_font(12, bold=False)
+        self.font_tiny = _load_font(10, bold=False)
+        self._session_bpms: List[float] = []
+
+    def reset_stats(self) -> None:
+        """Oturum istatistiklerini (min / ortalama / maks) sıfırlar."""
+        self._session_bpms.clear()
 
     def _draw_rois(self, frame: np.ndarray, rois: Optional[FaceROIs]) -> np.ndarray:
         out = frame.copy()
@@ -67,74 +87,45 @@ class RPPGHUDRenderer:
         cv2.addWeighted(overlay, 0.22, out, 0.78, 0, out)
         return out
 
-    def _draw_waveform_plot(
-        self,
-        panel: np.ndarray,
-        x0: int,
-        y0: int,
-        width: int,
-        height: int,
-        waveform: np.ndarray,
-    ) -> None:
-        cv2.rectangle(panel, (x0, y0), (x0 + width, y0 + height), (34, 25, 20), -1)
-        cv2.rectangle(panel, (x0, y0), (x0 + width, y0 + height), (76, 58, 48), 1)
-        mid_y = y0 + height // 2
-        cv2.line(panel, (x0, mid_y), (x0 + width, mid_y), (62, 48, 40), 1)
 
-        if waveform.size < 2:
-            return
+    # ---------- Yardımcı çizimler (Pillow, RGB) ----------
+    @staticmethod
+    def _card(draw: ImageDraw.ImageDraw, box: Tuple[int, int, int, int]) -> None:
+        draw.rounded_rectangle(box, radius=10, fill=CARD, outline=BORDER, width=1)
 
-        xs = np.linspace(x0 + 6, x0 + width - 6, waveform.size)
-        ys = mid_y - waveform * (height * 0.40)
-        pts = np.stack([xs, ys], axis=1).astype(np.int32).reshape((-1, 1, 2))
-        cv2.polylines(panel, [pts], False, (80, 240, 130), 2, cv2.LINE_AA)
-
-    def _draw_spectrum_plot(
-        self,
-        panel: np.ndarray,
-        x0: int,
-        y0: int,
-        width: int,
-        height: int,
-        freqs_bpm: np.ndarray,
-        spectrum: np.ndarray,
-        raw_bpm: Optional[float],
-    ) -> None:
-        cv2.rectangle(panel, (x0, y0), (x0 + width, y0 + height), (34, 25, 20), -1)
-        cv2.rectangle(panel, (x0, y0), (x0 + width, y0 + height), (76, 58, 48), 1)
-
-        if freqs_bpm.size < 2 or spectrum.size != freqs_bpm.size:
-            return
-
-        min_f = float(freqs_bpm[0])
-        max_f = float(freqs_bpm[-1])
-        span = max(max_f - min_f, 1.0)
-
-        xs = x0 + 6 + ((freqs_bpm - min_f) / span) * (width - 12)
-        ys = y0 + height - 8 - spectrum * (height - 18)
-        pts = np.stack([xs, ys], axis=1).astype(np.int32).reshape((-1, 1, 2))
-        cv2.polylines(panel, [pts], False, (70, 200, 255), 2, cv2.LINE_AA)
-
-        if raw_bpm is not None and min_f <= raw_bpm <= max_f:
-            px = int(x0 + 6 + ((raw_bpm - min_f) / span) * (width - 12))
-            cv2.line(panel, (px, y0 + 4), (px, y0 + height - 6), (80, 80, 255), 1, cv2.LINE_AA)
-
-    def _draw_progress_bar(
-        self,
-        panel: np.ndarray,
-        x0: int,
-        y0: int,
-        width: int,
-        height: int,
-        ratio: float,
-        color_bgr,
-    ) -> None:
+    @staticmethod
+    def _bar(draw, x0: int, y0: int, w: int, ratio: float, color) -> None:
         ratio = float(np.clip(ratio, 0.0, 1.0))
-        cv2.rectangle(panel, (x0, y0), (x0 + width, y0 + height), (30, 36, 48), -1)
-        fill_w = int(width * ratio)
-        if fill_w > 0:
-            cv2.rectangle(panel, (x0, y0), (x0 + fill_w, y0 + height), color_bgr, -1)
-        cv2.rectangle(panel, (x0, y0), (x0 + width, y0 + height), (56, 66, 84), 1)
+        draw.rounded_rectangle((x0, y0, x0 + w, y0 + 6), radius=3, fill=TRACK)
+        if ratio > 0.02:
+            draw.rounded_rectangle((x0, y0, x0 + int(w * ratio), y0 + 6), radius=3, fill=color)
+
+    @staticmethod
+    def _heart(draw, cx: int, cy: int, size: float, color) -> None:
+        r = size * 0.5
+        draw.ellipse((cx - 2 * r, cy - r * 1.6, cx, cy + r * 0.4), fill=color)
+        draw.ellipse((cx, cy - r * 1.6, cx + 2 * r, cy + r * 0.4), fill=color)
+        draw.polygon([(cx - 2 * r + 1, cy - r * 0.35), (cx + 2 * r - 1, cy - r * 0.35), (cx, cy + r * 2.0)], fill=color)
+
+    @staticmethod
+    def _plot(draw, box, ys: np.ndarray, color, baseline_mid: bool) -> None:
+        x0, y0, x1, y1 = box
+        if baseline_mid:
+            mid = (y0 + y1) // 2
+            draw.line((x0 + 8, mid, x1 - 8, mid), fill=TRACK, width=1)
+        if ys.size < 2:
+            return
+        xs = np.linspace(x0 + 8, x1 - 8, ys.size)
+        pts = list(zip(xs.tolist(), ys.tolist()))
+        draw.line(pts, fill=color, width=2, joint="curve")
+
+    @staticmethod
+    def _zone(bpm: float):
+        if bpm < 60:
+            return "Düşük", AMBER
+        if bpm <= 100:
+            return "Normal", GREEN
+        return "Yüksek", RED
 
     def render(
         self,
@@ -143,67 +134,82 @@ class RPPGHUDRenderer:
         estimate: PulseEstimate,
         mode_label: str = "CANLI KAMERA",
     ) -> np.ndarray:
-        """Kamera görüntüsü + analiz panelini tek bir HUD karesi olarak döndürür."""
+        """Kamera görüntüsü + modern analiz panelini tek bir HUD karesi olarak döndürür."""
         fh, fw = bgr_frame.shape[:2]
         scale = self.frame_height / float(max(fh, 1))
         new_w = int(round(fw * scale))
         cam_view = cv2.resize(self._draw_rois(bgr_frame, rois), (new_w, self.frame_height))
 
-        panel = np.zeros((self.frame_height, self.panel_width, 3), dtype=np.uint8)
-        panel[:] = (27, 19, 15)
+        W, H, pad = self.panel_width, self.frame_height, 16
+        img = Image.new("RGB", (W, H), BG)
+        d = ImageDraw.Draw(img)
+        good = estimate.bpm is not None and estimate.confidence >= 35.0
+        if good:
+            self._session_bpms.append(float(estimate.bpm))
 
-        # Grafikler (OpenCV ile hızlı çizim)
-        pad = 18
-        inner_w = self.panel_width - 2 * pad
-        self._draw_progress_bar(panel, pad, 162, inner_w, 10, estimate.progress, (245, 165, 56))
-        snr_color = (128, 222, 74) if estimate.confidence >= 40.0 else (21, 204, 250)
-        self._draw_progress_bar(panel, pad, 200, inner_w, 10, estimate.confidence / 100.0, snr_color)
+        # Başlık
+        d.text((pad, 12), "Temassız Nabız Ölçer", font=self.font_title, fill=TEXT)
+        chip = f"rPPG · {getattr(estimate, 'method', 'GREEN')}"
+        cw = int(d.textlength(chip, font=self.font_tiny)) + 14
+        d.rounded_rectangle((W - pad - cw, 15, W - pad, 33), radius=9, fill=CARD, outline=BORDER)
+        d.text((W - pad - cw + 7, 18), chip, font=self.font_tiny, fill=BLUE)
+        d.text((pad, 38), mode_label, font=self.font_small, fill=MUTED)
 
-        self._draw_waveform_plot(panel, pad, 240, inner_w, 86, estimate.waveform)
-        self._draw_spectrum_plot(
-            panel,
-            pad,
-            356,
-            inner_w,
-            82,
-            estimate.freqs_bpm,
-            estimate.spectrum,
-            estimate.raw_bpm,
-        )
+        # BPM kartı (atan kalp + büyük sayı + bölge etiketi)
+        self._card(d, (pad, 60, W - pad, 146))
+        beat = float(estimate.waveform[-1]) if estimate.waveform.size else 0.0
+        heart_color = RED if estimate.bpm is not None else BORDER
+        self._heart(d, pad + 40, 98, 22 * (1.0 + 0.12 * max(beat, 0.0)), heart_color)
+        bpm_text = f"{estimate.bpm:.0f}" if estimate.bpm is not None else "--"
+        d.text((pad + 78, 68), bpm_text, font=self.font_bpm, fill=GREEN if good else AMBER)
+        tw = int(d.textlength(bpm_text, font=self.font_bpm))
+        d.text((pad + 84 + tw, 100), "BPM", font=self.font_unit, fill=MUTED)
+        if estimate.bpm is not None:
+            zone, zcolor = self._zone(estimate.bpm)
+            zw = int(d.textlength(zone, font=self.font_label)) + 18
+            d.rounded_rectangle((W - pad - 12 - zw, 92, W - pad - 12, 114), radius=11, outline=zcolor, width=2)
+            d.text((W - pad - 12 - zw + 9, 95), zone, font=self.font_label, fill=zcolor)
+        d.text((pad + 14, 124), estimate.status_message, font=self.font_small, fill=TEXT)
 
-        # Türkçe metinleri Pillow ile keskin çiz
-        pil_panel = Image.fromarray(cv2.cvtColor(panel, cv2.COLOR_BGR2RGB))
-        draw = ImageDraw.Draw(pil_panel)
+        # İlerleme ve kalite çubukları
+        half = (W - 2 * pad - 14) // 2
+        d.text((pad, 156), f"Ölçüm  {estimate.elapsed_seconds:.0f} sn", font=self.font_tiny, fill=MUTED)
+        self._bar(d, pad, 172, half, estimate.progress, BLUE)
+        x2 = pad + half + 14
+        d.text((x2, 156), f"Sinyal kalitesi  %{estimate.confidence:.0f}", font=self.font_tiny, fill=MUTED)
+        self._bar(d, x2, 172, half, estimate.confidence / 100.0, GREEN if estimate.confidence >= 40 else AMBER)
 
-        draw.text((pad, 14), "Temassız Nabız Ölçer (rPPG)", font=self.font_title, fill=(241, 245, 249))
-        draw.text((pad, 39), f"Mod: {mode_label}", font=self.font_small, fill=(148, 163, 184))
+        # Oturum istatistikleri
+        if self._session_bpms:
+            arr = np.asarray(self._session_bpms)
+            stats = f"Min {arr.min():.0f}   ·   Ort {arr.mean():.0f}   ·   Maks {arr.max():.0f}"
+        else:
+            stats = "Min --   ·   Ort --   ·   Maks --"
+        d.text((pad, 188), stats, font=self.font_small, fill=TEXT)
+        fps_txt = f"{estimate.sample_rate:.0f} FPS"
+        d.text((W - pad - int(d.textlength(fps_txt, font=self.font_small)), 188), fps_txt, font=self.font_small, fill=MUTED)
 
-        bpm_text = f"{estimate.bpm:.0f} BPM" if estimate.bpm is not None else "-- BPM"
-        bpm_color = (74, 222, 128) if (estimate.bpm is not None and estimate.confidence >= 35.0) else (250, 204, 21)
-        draw.text((pad, 62), bpm_text, font=self.font_bpm, fill=bpm_color)
+        # Nabız dalgası
+        d.text((pad, 214), "Canlı nabız dalgası", font=self.font_label, fill=GREEN)
+        wbox = (pad, 232, W - pad, 316)
+        self._card(d, wbox)
+        mid = (wbox[1] + wbox[3]) / 2
+        self._plot(d, wbox, mid - estimate.waveform * (wbox[3] - wbox[1]) * 0.38, GREEN, True)
 
-        draw.text((pad, 118), estimate.status_message, font=self.font_small, fill=(226, 232, 240))
-        draw.text(
-            (pad, 142),
-            f"Ölçüm Süresi: {estimate.elapsed_seconds:.1f} sn  (%{estimate.progress * 100:.0f})",
-            font=self.font_small,
-            fill=(148, 163, 184),
-        )
-        draw.text(
-            (pad, 180),
-            f"Sinyal Kalitesi (SNR): %{estimate.confidence:.0f}  |  FPS: {estimate.sample_rate:.1f}",
-            font=self.font_small,
-            fill=(148, 163, 184),
-        )
-        draw.text((pad, 220), "Canlı Nabız Dalgası (Yeşil Kanal)", font=self.font_label, fill=(134, 239, 172))
-        draw.text((pad, 336), "FFT Frekans Spektrumu (42 - 180 BPM)", font=self.font_label, fill=(253, 224, 71))
+        # Frekans spektrumu
+        d.text((pad, 326), "Frekans spektrumu (42 - 180 BPM)", font=self.font_label, fill=AMBER)
+        sbox = (pad, 344, W - pad, 428)
+        self._card(d, sbox)
+        if estimate.freqs_bpm.size >= 2 and estimate.spectrum.size == estimate.freqs_bpm.size:
+            ys = sbox[3] - 8 - estimate.spectrum * (sbox[3] - sbox[1] - 18)
+            self._plot(d, sbox, ys, BLUE, False)
+            if estimate.raw_bpm is not None:
+                lo, hi = float(estimate.freqs_bpm[0]), float(estimate.freqs_bpm[-1])
+                if lo <= estimate.raw_bpm <= hi:
+                    px = sbox[0] + 8 + (estimate.raw_bpm - lo) / max(hi - lo, 1.0) * (sbox[2] - sbox[0] - 16)
+                    d.line((px, sbox[1] + 6, px, sbox[3] - 6), fill=RED, width=1)
 
-        draw.text(
-            (pad, self.frame_height - 34),
-            "r: Sıfırla  |  q: Çıkış   •   Tıbbi amaçlı değildir",
-            font=self.font_small,
-            fill=(100, 116, 139),
-        )
+        d.text((pad, H - 30), "r: Sıfırla   ·   q: Çıkış   ·   Tıbbi amaçlı değildir", font=self.font_small, fill=FAINT)
 
-        panel_bgr = cv2.cvtColor(np.array(pil_panel), cv2.COLOR_RGB2BGR)
+        panel_bgr = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
         return np.hstack([cam_view, panel_bgr])
