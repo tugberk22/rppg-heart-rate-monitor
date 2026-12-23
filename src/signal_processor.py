@@ -60,9 +60,22 @@ def pos_projection(rgb: np.ndarray, fs: float, window_seconds: float = 1.6) -> n
     h = s1 + alpha * s2
     h = h - h.mean(axis=1, keepdims=True)
 
+    # Hareket reddi: ani baş hareketi / ışık sıçraması içeren pencerelerin genliği
+    # tipik pencerelerden çok büyüktür; bunlar overlap-add toplamına katılmaz.
+    stds = h.std(axis=1)
+    typical = float(np.median(stds)) + 1e-12
+    keep = stds <= 2.0 * typical
+
     out = np.zeros(n, dtype=np.float64)
-    for k in range(h.shape[0]):
+    counts = np.zeros(n, dtype=np.float64)
+    for k in np.nonzero(keep)[0]:
         out[k : k + win] += h[k]
+        counts[k : k + win] += 1.0
+    # Reddedilen bölgeler komşu temiz örneklerden doğrusal olarak doldurulur
+    valid = counts > 0
+    if valid.sum() >= 2 and not valid.all():
+        idx = np.arange(n)
+        out[~valid] = np.interp(idx[~valid], idx[valid], out[valid])
     return out
 
 
@@ -183,6 +196,11 @@ class RPPGSignalProcessor:
                 status_message="Sinyal çok zayıf, ışığı artırın",
             )
         normalized = detrended / std
+        # Kalan ani tepeleri sınırla (medyan mutlak sapmaya göre ±3 sigma)
+        mad = float(np.median(np.abs(normalized - np.median(normalized)))) * 1.4826
+        if mad > 1e-9:
+            normalized = np.clip(normalized, -3.0 * mad, 3.0 * mad)
+            normalized = (normalized - normalized.mean()) / (normalized.std() + 1e-12)
 
         # Bant geçiren filtre (FFT alanında [low_hz, high_hz] dışını sıfırla)
         sig_fft = np.fft.rfft(normalized)
@@ -216,13 +234,23 @@ class RPPGSignalProcessor:
                 status_message=f"Kalibrasyon sürüyor... ({remaining:.1f} sn)",
             )
 
-        # Yüksek çözünürlüklü FFT spektrumu (Hann pencere + zero padding)
-        window = np.hanning(n)
-        windowed = normalized * window
+        # Welch yöntemi: tüm pencere + %50 örtüşen ~8 sn'lik alt pencerelerin
+        # normalize spektrumlarının ortalaması (gürültü tepelerini bastırır)
         n_fft = max(1024, 4 * _next_power_of_two(n))
-        fft_vals = np.fft.rfft(windowed, n=n_fft)
         freqs = np.fft.rfftfreq(n_fft, d=1.0 / fs)
-        power = np.abs(fft_vals) ** 2
+
+        def _periodogram(seg: np.ndarray) -> np.ndarray:
+            seg = seg - seg.mean()
+            pw = np.abs(np.fft.rfft(seg * np.hanning(seg.size), n=n_fft)) ** 2
+            return pw / (pw.sum() + 1e-12)
+
+        spectra = [_periodogram(normalized)]
+        seg_len = int(8.0 * fs)
+        if n >= int(1.5 * seg_len):
+            step = max(1, seg_len // 2)
+            for start in range(0, n - seg_len + 1, step):
+                spectra.append(_periodogram(normalized[start : start + seg_len]))
+        power = np.mean(spectra, axis=0)
 
         band_mask = (freqs >= self.low_hz) & (freqs <= self.high_hz)
         band_freqs = freqs[band_mask]
@@ -242,14 +270,25 @@ class RPPGSignalProcessor:
                 status_message="Frekans analizi yapılamadı",
             )
 
-        peak_idx = int(np.argmax(band_power))
+        # Takip önceliği: önceki güvenilir BPM'e yakın tepeler hafifçe öne çıkarılır
+        # (nabız birkaç saniyede aniden 30-40 BPM sıçramaz)
+        search_power = band_power
+        if self._smoothed_bpm is not None and len(self._recent_bpms) >= 3:
+            prior_hz = self._smoothed_bpm / 60.0
+            prior = 0.35 + 0.65 * np.exp(-0.5 * ((band_freqs - prior_hz) / (18.0 / 60.0)) ** 2)
+            search_power = band_power * prior
+        peak_idx = int(np.argmax(search_power))
         peak_freq = float(band_freqs[peak_idx])
 
         # Harmonik düzeltme: gerçek nabzın 2. harmoniği seçildiyse temel frekansa in
         half_freq = peak_freq / 2.0
         if half_freq >= self.low_hz:
             half_idx = int(np.argmin(np.abs(band_freqs - half_freq)))
-            if band_power[half_idx] >= 0.6 * band_power[peak_idx]:
+            is_local_peak = 0 < half_idx < band_power.size - 1 and (
+                band_power[half_idx] >= band_power[half_idx - 1]
+                and band_power[half_idx] >= band_power[half_idx + 1]
+            )
+            if is_local_peak and band_power[half_idx] >= 0.85 * band_power[peak_idx]:
                 peak_idx = half_idx
                 peak_freq = float(band_freqs[peak_idx])
 

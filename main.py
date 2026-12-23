@@ -9,6 +9,7 @@ Kullanım:
 """
 
 import argparse
+import sys
 import time
 from pathlib import Path
 import cv2
@@ -71,7 +72,18 @@ def _with_user(label: str, user_name: str) -> str:
 
 def run_camera_or_video(source, mode_label: str, user_name: str = "") -> None:
     """Webcam (source=0) veya video dosyası üzerinden canlı rPPG ölçümü yapar."""
-    cap = cv2.VideoCapture(source)
+    if isinstance(source, int) and sys.platform.startswith("win"):
+        # DirectShow, Windows'ta daha kararlı FPS sağlar; açılmazsa varsayılana dön
+        cap = cv2.VideoCapture(source, cv2.CAP_DSHOW)
+        if not cap.isOpened():
+            cap = cv2.VideoCapture(source)
+    else:
+        cap = cv2.VideoCapture(source)
+    if isinstance(source, int) and cap.isOpened():
+        # Sabit çözünürlük ve 30 FPS: düzenli örnekleme nabız frekansının doğruluğunu artırır
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        cap.set(cv2.CAP_PROP_FPS, 30)
     if not cap.isOpened():
         raise RuntimeError(
             "Kamera veya video açılamadı. "

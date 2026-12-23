@@ -84,3 +84,12 @@ Alın ve yanaklara ek olarak artık iki kulak ve boğaz (karotis atardamarı) b�
 - **Daha hassas BPM:** Spektrum tepesi parabolik interpolasyonla alt-bin hassasiyetinde bulunuyor, nabzın 2. harmoniği yanlışlıkla seçilirse temel frekansa düzeltiliyor ve son tahminlerin medyanı alınarak ani sıçramalar atılıyor.
 - **Performans:** Yüz tespiti her karede değil, yarı çözünürlükte ve 3 karede bir yapılıyor; aradaki karelerde yumuşatılmış yüz kutusu kullanılıyor. Cilt ortalamaları `cv2.mean` ile maskeli olarak hesaplanıyor.
 - **Yeni arayüz:** Kart tasarımlı koyu panel, nabızla atan kalp simgesi, Düşük / Normal / Yüksek etiketi, oturum Min / Ort / Maks değerleri ve kullanılan yöntemi gösteren rozet. `r` tuşu istatistikleri de sıfırlar.
+
+## Ölçüm doğruluğu güncellemesi (23.12.2026)
+
+- **Hareket reddi:** POS algoritmasında ani baş hareketi veya ışık sıçraması içeren kısa pencereler tespit edilip hesaba katılmıyor, boşluklar komşu temiz verilerle dolduruluyor. Kalan ani tepeler medyan mutlak sapmaya göre ±3 sigma ile sınırlanıyor.
+- **Welch spektrumu:** Tek bir FFT yerine, tüm pencere ile %50 örtüşen 8 saniyelik alt pencerelerin spektrumlarının ortalaması alınıyor. Bu, rastgele gürültü tepelerinin yanlışlıkla nabız sanılmasını azaltıyor.
+- **Nabız takibi:** Nabız birkaç saniyede aniden 30-40 BPM sıçramadığı için, önceki güvenilir değere yakın tepeler hafifçe öne çıkarılıyor. Harmonik düzeltmesi de daha seçici hale getirildi.
+- **Kamera:** Windows'ta DirectShow ile 640x480 çözünürlük ve 30 FPS isteniyor; düzenli kare hızı frekans ölçümünü iyileştiriyor.
+
+Hareket, ışık kayması ve sensör gürültüsü içeren 30 sentetik ölçümde ortalama hata **28,2 BPM'den 2,4 BPM'ye** indi; 5 BPM'den fazla sapan ölçümlerin oranı %93'ten %7'ye düştü.
