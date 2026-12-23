@@ -1,11 +1,30 @@
-# Sesli uyari: Windows'un yerlesik konusma motoruyla erkek sesi kullanir.
-# Turkce erkek ses (Microsoft Tolga) yukluyse Turkce, degilse Ingilizce erkek ses (David/Mark) ile konusur.
+# Sesli uyari.
+# -AudioFile verilirse hazir Turkce erkek ses kaydini (assets/sounds) calar.
+# Aksi halde Windows konusma motoruyla erkek sesi kullanir: Turkce erkek ses (Microsoft Tolga)
+# yukluyse Turkce, degilse Ingilizce erkek ses (David/Mark) ile konusur.
 param(
     [string]$TrText = "Dikkat",
-    [string]$EnText = "Warning"
+    [string]$EnText = "Warning",
+    [string]$AudioFile = ""
 )
 
 $ErrorActionPreference = "Stop"
+if ($AudioFile -and (Test-Path -LiteralPath $AudioFile)) {
+    try {
+        Add-Type -AssemblyName PresentationCore
+        $player = New-Object System.Windows.Media.MediaPlayer
+        $player.Open([Uri]::new((Resolve-Path -LiteralPath $AudioFile).Path))
+        $waited = 0
+        while (-not $player.NaturalDuration.HasTimeSpan -and $waited -lt 50) { Start-Sleep -Milliseconds 100; $waited++ }
+        $player.Play()
+        $seconds = 8
+        if ($player.NaturalDuration.HasTimeSpan) { $seconds = $player.NaturalDuration.TimeSpan.TotalSeconds }
+        Start-Sleep -Milliseconds ([int](($seconds + 0.4) * 1000))
+        $player.Close()
+        exit 0
+    }
+    catch { }
+}
 try {
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
     $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {

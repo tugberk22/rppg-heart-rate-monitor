@@ -1,4 +1,4 @@
-"""Kritik nabız seviyelerinde erkek sesiyle sesli uyarı.
+"""Kritik nabız seviyelerinde Türkçe erkek sesiyle sesli uyarı.
 
 Nabız, güvenilir bir ölçümle birkaç saniye boyunca belirlenen sınırların
 dışında kalırsa Windows'un yerleşik konuşma motoruyla (Türkçe erkek ses
@@ -16,10 +16,15 @@ from typing import Optional
 from src.signal_processor import PulseEstimate
 
 SPEAK_SCRIPT = Path(__file__).with_name("speak.ps1")
+SOUNDS_DIR = Path(__file__).resolve().parent.parent / "assets" / "sounds"
 
 
-def speak(tr_text: str, en_text: str) -> None:
-    """Metni arka planda erkek sesiyle okur (yalnızca Windows)."""
+def speak(tr_text: str, en_text: str, audio_file: Optional[Path] = None) -> None:
+    """Uyarıyı arka planda erkek sesiyle okur (yalnızca Windows).
+
+    audio_file verilirse hazır Türkçe erkek ses kaydı (tr-TR Ahmet) çalınır; kayıt
+    yoksa Windows konuşma motoru kullanılır.
+    """
     if not sys.platform.startswith("win") or not SPEAK_SCRIPT.exists():
         print(f"[Sesli uyarı] {tr_text}")
         return
@@ -30,6 +35,7 @@ def speak(tr_text: str, en_text: str) -> None:
                 [
                     "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                     "-File", str(SPEAK_SCRIPT), "-TrText", tr_text, "-EnText", en_text,
+                    "-AudioFile", str(audio_file) if audio_file is not None else "",
                 ],
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 timeout=30,
@@ -102,5 +108,6 @@ class HeartRateAlarm:
             en = (f"Warning! Your heart rate is low, {value} beats per minute. "
                   "If you feel dizzy or weak, contact a health professional.")
         if self.enabled:
-            speak(tr, en)
+            clip = SOUNDS_DIR / ("nabiz_yuksek.mp3" if high else "nabiz_dusuk.mp3")
+            speak(tr, en, clip if clip.exists() else None)
         return tr

@@ -100,6 +100,6 @@ Philipp Rouast'ın rPPG demosundan (heartbeat / VitalLens) esinlenilerek ölçü
 
 - **Canlı yönlendirme:** Kamera görüntüsünün üstündeki şerit tek ve en önemli ipucunu gösterir: yüz bulunamadı, kameraya yaklaşın / uzaklaşın, sağa / sola kayın, ortam karanlık veya çok parlak, başınızı sabit tutun, saçınızı kulak arkasına alın, sinyal zayıf. Koşullar iyiyse yeşil "Mükemmel koşullar" görünür.
 - **Kritik nabız uyarısı:** Güvenilir bir ölçümde nabız 4 saniye boyunca kritik sınırların dışında kalırsa ekranda kırmızı uyarı çıkar ve **erkek sesiyle** sesli uyarı verilir (25 saniyede en fazla bir kez). Varsayılan sınırlar 50 ve 120 BPM'dir; **Ayarlar** ekranından değiştirilebilir veya sesli uyarı kapatılabilir (`--no-voice`).
-- **Ses:** Windows'un yerleşik konuşma motoru kullanılır, ek kurulum gerekmez. Türkçe erkek ses (Microsoft Tolga) yüklüyse uyarı Türkçe okunur; değilse İngilizce erkek ses (David / Mark) kullanılır. Türkçe ses için: *Ayarlar > Saat ve dil > Konuşma > Ses ekle > Türkçe*.
+- **Ses:** Uyarılar `assets/sounds` klasöründeki hazır **Türkçe erkek ses** kayıtlarıyla (Microsoft Ahmet sesi, `edge-tts` ile bir kez üretildi) çalınır; internet veya ek kurulum gerekmez. Kayıtlar bulunamazsa Windows'un konuşma motoru yedek olarak kullanılır.
 
 > Bu uygulama tıbbi cihaz değildir; uyarılar yalnızca bilgilendirme amaçlıdır.
