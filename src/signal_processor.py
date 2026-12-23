@@ -64,18 +64,25 @@ class RPPGSignalProcessor:
         low_hz: float = 0.7,
         high_hz: float = 3.0,
         bpm_smoothing: float = 0.22,
+        max_rate: float = 4.0,
+        catchup_rate: float = 15.0,
     ) -> None:
         self.window_seconds = window_seconds
         self.min_seconds = min_seconds
         self.low_hz = low_hz
         self.high_hz = high_hz
         self.bpm_smoothing = bpm_smoothing
+        self.max_rate = max_rate
+        self.catchup_rate = catchup_rate
 
         self._timestamps: Deque[float] = deque()
         self._values: Deque[float] = deque()
         self._rgb: Deque[Optional[Tuple[float, float, float]]] = deque()
         self._smoothed_bpm: Optional[float] = None
         self._recent_bpms: Deque[float] = deque(maxlen=9)
+        self._display_bpm: Optional[float] = None
+        self._display_time: Optional[float] = None
+        self._far_since: Optional[float] = None
 
     def add_sample(
         self,
@@ -101,6 +108,28 @@ class RPPGSignalProcessor:
         self._rgb.clear()
         self._smoothed_bpm = None
         self._recent_bpms.clear()
+        self._display_bpm = None
+        self._display_time = None
+        self._far_since = None
+
+    def _update_display(self, now: float, confidence: float, progress: float) -> None:
+        target = float(self._smoothed_bpm)
+        if self._display_bpm is None or self._display_time is None or progress < 0.95:
+            self._display_bpm, self._display_time = target, now
+            return
+        dt = max(0.0, now - self._display_time)
+        self._display_time = now
+        if confidence < 15.0:
+            return
+        gap = target - self._display_bpm
+        if abs(gap) > 10.0:
+            if self._far_since is None:
+                self._far_since = now
+        else:
+            self._far_since = None
+        fast = self._far_since is not None and now - self._far_since >= 1.0
+        step = (self.catchup_rate if fast else self.max_rate) * dt
+        self._display_bpm += float(np.clip(gap, -step, step))
 
     def analyze(self) -> PulseEstimate:
         empty = np.array([], dtype=np.float64)
@@ -240,7 +269,15 @@ class RPPGSignalProcessor:
             prior_hz = self._smoothed_bpm / 60.0
             prior = 0.35 + 0.65 * np.exp(-0.5 * ((band_freqs - prior_hz) / (18.0 / 60.0)) ** 2)
             search_power = band_power * prior
-        peak_idx = int(np.argmax(search_power))
+        interior = np.arange(1, search_power.size - 1)
+        is_peak = (search_power[interior] >= search_power[interior - 1]) & (
+            search_power[interior] >= search_power[interior + 1]
+        )
+        candidates = interior[is_peak]
+        if candidates.size:
+            peak_idx = int(candidates[np.argmax(search_power[candidates])])
+        else:
+            peak_idx = int(np.argmax(search_power))
         peak_freq = float(band_freqs[peak_idx])
 
         half_freq = peak_freq / 2.0
@@ -277,6 +314,7 @@ class RPPGSignalProcessor:
         else:
             alpha = self.bpm_smoothing if confidence >= 25.0 else self.bpm_smoothing * 0.4
             self._smoothed_bpm = alpha * robust_bpm + (1.0 - alpha) * self._smoothed_bpm
+        self._update_display(float(t[-1]), confidence, progress)
 
         norm_spectrum = band_power / float(np.max(band_power) + 1e-12)
 
@@ -288,7 +326,7 @@ class RPPGSignalProcessor:
             status = "Başınızı sabit tutun ve ışığı artırın"
 
         return PulseEstimate(
-            bpm=float(self._smoothed_bpm),
+            bpm=float(self._display_bpm),
             raw_bpm=raw_bpm,
             confidence=confidence,
             progress=progress,

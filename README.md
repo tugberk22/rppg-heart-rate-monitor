@@ -14,6 +14,7 @@ Bilgisayar kamerasına yaklaşık **15 saniye sakin bakıldığında**, ciltteki
 | **Çoklu bölge** | Alın, iki yanak, iki kulak ve boğaz (karotis); yalnızca cilt pikselleri kullanılır |
 | **Hareket reddi** | Ani baş hareketi veya ışık sıçraması olan anlar hesaba katılmaz |
 | **Kararlı BPM** | Welch spektrumu, alt-bin tepe hassasiyeti, harmonik düzeltme, medyan filtre ve nabız takibi |
+| **Ani sıçrama koruması** | Bant kenarı sızıntısı nabız sanılmaz; ekrandaki değer saniyede en fazla 4 BPM değişir, kalıcı değişimlere 1 sn sonra hızla uyum sağlar |
 | **Canlı yönlendirme** | "Yaklaşın", "sola kayın", "ortam karanlık", "başınızı sabit tutun" gibi anlık ipuçları |
 | **Isı haritası** | Yanaklarda nabızla birlikte parlayan yeşil noktalı sinyal haritası |
 | **Sesli uyarı** | Kritik nabızda Türkçe erkek sesiyle uyarı (varsayılan < 50 veya > 120 BPM) |
@@ -27,12 +28,19 @@ Bilgisayar kamerasına yaklaşık **15 saniye sakin bakıldığında**, ciltteki
 
 ## Test Sonuçları
 
-Hareket, ışık kayması ve sensör gürültüsü içeren 30 sentetik ölçümde:
+**Zorlu senaryo** (sık hareket, ışık kayması ve sensör gürültüsü, 30 ölçüm):
 
 | Yöntem | Ortalama hata | 5 BPM'den fazla sapma |
 |---|---|---|
 | Klasik yeşil kanal + tek FFT | 28,2 BPM | %93 |
-| **Bu uygulama** | **2,4 BPM** | **%7** |
+| **Bu uygulama** | **2,8 BPM** | **%13** |
+
+**Gerçekçi senaryo** (40 sn, ara sıra hareket, nabız zamanla değişiyor, 25 ölçüm):
+
+| Sürüm | Ortalama hata | 1 saniyedeki en büyük sıçrama |
+|---|---|---|
+| Sıçrama korumasından önce | 2,6 BPM | 5,9 BPM |
+| **Son sürüm** | **2,3 BPM** | **1,9 BPM** |
 
 Gürültüsüz demoda 55, 72, 95 ve 130 BPM değerlerinin tamamı doğru ölçülür.
 
