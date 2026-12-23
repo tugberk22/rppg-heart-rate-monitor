@@ -61,6 +61,9 @@ class LauncherApp:
         style.configure("Ghost.TButton", background=CARD, foreground=TEXT,
                         font=("Segoe UI", 10), borderwidth=0, padding=8)
         style.map("Ghost.TButton", background=[("active", "#334155")])
+        style.configure("Test.TButton", background="#2563eb", foreground="white",
+                        font=("Segoe UI", 10, "bold"), borderwidth=0, padding=8)
+        style.map("Test.TButton", background=[("active", "#1d4ed8")])
 
         self.frame = tk.Frame(self.root, bg=BG)
         self.frame.pack(fill="both", expand=True, pady=(0, 24))
@@ -137,7 +140,7 @@ class LauncherApp:
                        activeforeground=TEXT, font=("Segoe UI", 10)).grid(
             row=len(rows) + 2, column=0, columnspan=2, sticky="w", pady=(12, 0))
 
-        ttk.Button(card, text="🔊  Sesi test et", style="Ghost.TButton",
+        ttk.Button(card, text="🔊  Sesi test et", style="Test.TButton",
                    command=self.test_voice).grid(row=len(rows) + 3, column=0, columnspan=2,
                                                  sticky="we", pady=(10, 0))
 
