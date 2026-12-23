@@ -52,6 +52,8 @@ py -m pip install -r requirements.txt
 
 ## Kullanım
 
+Proje klasöründeki **`Nabiz Olcer.bat`** dosyasına çift tıklayın (veya masaüstüne kısayolunu koyun). Komut satırından:
+
 ```bash
 py main.py
 ```
@@ -79,6 +81,8 @@ py -m unittest discover -s tests -v
 rppg-heart-rate-monitor/
 ├── main.py
 ├── requirements.txt
+├── Nabiz Olcer.bat         Çift tıklayınca uygulamayı açar
+├── assets/nabiz.ico        Uygulama simgesi
 ├── assets/sounds/          Türkçe erkek sesli uyarı kayıtları
 ├── docs/ekran.png          Ekran görüntüsü
 ├── src/

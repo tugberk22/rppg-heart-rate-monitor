@@ -47,6 +47,12 @@ class LauncherApp:
         self.root = tk.Tk()
         self.root.title("Temassız Nabız Ölçer")
         self.root.configure(bg=BG)
+        icon = Path(__file__).resolve().parent.parent / "assets" / "nabiz.ico"
+        if icon.exists():
+            try:
+                self.root.iconbitmap(default=str(icon))
+            except tk.TclError:
+                pass
         self.root.minsize(400, 0)
         self.root.resizable(False, False)
 
