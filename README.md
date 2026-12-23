@@ -93,3 +93,13 @@ Alın ve yanaklara ek olarak artık iki kulak ve boğaz (karotis atardamarı) b�
 - **Kamera:** Windows'ta DirectShow ile 640x480 çözünürlük ve 30 FPS isteniyor; düzenli kare hızı frekans ölçümünü iyileştiriyor.
 
 Hareket, ışık kayması ve sensör gürültüsü içeren 30 sentetik ölçümde ortalama hata **28,2 BPM'den 2,4 BPM'ye** indi; 5 BPM'den fazla sapan ölçümlerin oranı %93'ten %7'ye düştü.
+
+## Kullanıcı yönlendirme ve sesli uyarı (23.12.2026)
+
+Philipp Rouast'ın rPPG demosundan (heartbeat / VitalLens) esinlenilerek ölçüm koşullarını canlı izleyen bir yönlendirme sistemi eklendi.
+
+- **Canlı yönlendirme:** Kamera görüntüsünün üstündeki şerit tek ve en önemli ipucunu gösterir: yüz bulunamadı, kameraya yaklaşın / uzaklaşın, sağa / sola kayın, ortam karanlık veya çok parlak, başınızı sabit tutun, saçınızı kulak arkasına alın, sinyal zayıf. Koşullar iyiyse yeşil "Mükemmel koşullar" görünür.
+- **Kritik nabız uyarısı:** Güvenilir bir ölçümde nabız 4 saniye boyunca kritik sınırların dışında kalırsa ekranda kırmızı uyarı çıkar ve **erkek sesiyle** sesli uyarı verilir (25 saniyede en fazla bir kez). Varsayılan sınırlar 50 ve 120 BPM'dir; **Ayarlar** ekranından değiştirilebilir veya sesli uyarı kapatılabilir (`--no-voice`).
+- **Ses:** Windows'un yerleşik konuşma motoru kullanılır, ek kurulum gerekmez. Türkçe erkek ses (Microsoft Tolga) yüklüyse uyarı Türkçe okunur; değilse İngilizce erkek ses (David / Mark) kullanılır. Türkçe ses için: *Ayarlar > Saat ve dil > Konuşma > Ses ekle > Türkçe*.
+
+> Bu uygulama tıbbi cihaz değildir; uyarılar yalnızca bilgilendirme amaçlıdır.

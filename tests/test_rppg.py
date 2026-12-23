@@ -6,6 +6,8 @@ import numpy as np
 from src.demo_generator import generate_pulse_sample, render_synthetic_face_frame
 from src.signal_processor import RPPGSignalProcessor
 from src.visualizer import RPPGHUDRenderer
+from src.alerts import HeartRateAlarm
+from src.guidance import MeasurementCoach
 
 
 class TestRPPGSystem(unittest.TestCase):
@@ -53,6 +55,42 @@ class TestRPPGSystem(unittest.TestCase):
         self.assertIsNotNone(last_hud)
         self.assertEqual(last_hud.shape[0], 480)
         self.assertGreater(last_hud.shape[1], 800)
+
+    def test_critical_alarm_waits_then_fires_once(self) -> None:
+        """Kritik nabız birkaç saniye sürünce bir kez uyarmalı, sonra beklemeli."""
+        processor = RPPGSignalProcessor(window_seconds=15.0, min_seconds=5.0)
+        alarm = HeartRateAlarm(low_bpm=50, high_bpm=120, enabled=False, hold_seconds=3.0)
+        fired = []
+        for i in range(30 * 25):
+            t = i / 30.0
+            _, rois = render_synthetic_face_frame(t, true_bpm=140.0)
+            processor.add_sample(t, rois.green_mean, rgb=rois.rgb_mean)
+            msg = alarm.update(processor.analyze(), now=t)
+            if msg:
+                fired.append(t)
+        self.assertEqual(len(fired), 1)
+        self.assertGreaterEqual(fired[0], 14.0 + 3.0)
+        self.assertIn("yüksek", alarm.active_message)
+
+    def test_alarm_silent_for_normal_rate(self) -> None:
+        processor = RPPGSignalProcessor(window_seconds=15.0, min_seconds=5.0)
+        alarm = HeartRateAlarm(enabled=False)
+        for i in range(30 * 20):
+            t = i / 30.0
+            _, rois = render_synthetic_face_frame(t, true_bpm=75.0)
+            processor.add_sample(t, rois.green_mean, rgb=rois.rgb_mean)
+            self.assertIsNone(alarm.update(processor.analyze(), now=t))
+        self.assertIsNone(alarm.active_message)
+
+    def test_coach_guidance(self) -> None:
+        coach = MeasurementCoach()
+        frame, rois = render_synthetic_face_frame(1.0, true_bpm=72.0)
+        est = RPPGSignalProcessor().analyze()
+        self.assertEqual(coach.evaluate(frame.shape, None, est).level, "bad")
+        g = coach.evaluate(frame.shape, rois, est)
+        self.assertEqual(g.level, "ok")
+        hud = RPPGHUDRenderer().render(frame, rois, est, guidance=g, alert_message="KRİTİK: Nabız yüksek (140 BPM)")
+        self.assertEqual(hud.shape[0], 480)
 
 
 if __name__ == "__main__":

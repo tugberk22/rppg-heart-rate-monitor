@@ -119,6 +119,26 @@ class RPPGHUDRenderer:
         pts = list(zip(xs.tolist(), ys.tolist()))
         draw.line(pts, fill=color, width=2, joint="curve")
 
+    def _draw_banners(self, cam_bgr: np.ndarray, guidance, alert_message: Optional[str]) -> np.ndarray:
+        """Kamera görüntüsünün üstüne yönlendirme, altına kritik uyarı şeridi çizer."""
+        img = Image.fromarray(cv2.cvtColor(cam_bgr, cv2.COLOR_BGR2RGB)).convert("RGBA")
+        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        w, h = img.size
+        if guidance is not None:
+            color = {"ok": GREEN, "warn": AMBER, "bad": RED}.get(guidance.level, AMBER)
+            tw = int(d.textlength(guidance.text, font=self.font_label))
+            x0 = max(10, (w - tw) // 2 - 20)
+            d.rounded_rectangle((x0, 12, min(w - 10, x0 + tw + 40), 42), radius=15, fill=(11, 17, 32, 210), outline=color, width=2)
+            d.ellipse((x0 + 12, 23, x0 + 20, 31), fill=color)
+            d.text((x0 + 28, 19), guidance.text, font=self.font_label, fill=TEXT)
+        if alert_message:
+            d.rounded_rectangle((12, h - 56, w - 12, h - 14), radius=12, fill=(185, 28, 28, 230))
+            tw = int(d.textlength(alert_message, font=self.font_unit))
+            d.text(((w - tw) // 2, h - 46), alert_message, font=self.font_unit, fill=(255, 255, 255))
+        out = Image.alpha_composite(img, layer).convert("RGB")
+        return cv2.cvtColor(np.array(out), cv2.COLOR_RGB2BGR)
+
     @staticmethod
     def _zone(bpm: float):
         if bpm < 60:
@@ -133,12 +153,16 @@ class RPPGHUDRenderer:
         rois: Optional[FaceROIs],
         estimate: PulseEstimate,
         mode_label: str = "CANLI KAMERA",
+        guidance=None,
+        alert_message: Optional[str] = None,
     ) -> np.ndarray:
         """Kamera görüntüsü + modern analiz panelini tek bir HUD karesi olarak döndürür."""
         fh, fw = bgr_frame.shape[:2]
         scale = self.frame_height / float(max(fh, 1))
         new_w = int(round(fw * scale))
         cam_view = cv2.resize(self._draw_rois(bgr_frame, rois), (new_w, self.frame_height))
+        if guidance is not None or alert_message:
+            cam_view = self._draw_banners(cam_view, guidance, alert_message)
 
         W, H, pad = self.panel_width, self.frame_height, 16
         img = Image.new("RGB", (W, H), BG)

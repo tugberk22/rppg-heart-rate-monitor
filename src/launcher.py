@@ -13,6 +13,9 @@ DEFAULT_SETTINGS = {
     "camera_index": 0,
     "demo_bpm": 72,
     "demo_duration": 20,
+    "voice_alert": True,   # kritik nabızda erkek sesiyle uyarı
+    "alert_low": 50,       # bu değerin altı kritik düşük
+    "alert_high": 120,     # bu değerin üstü kritik yüksek
 }
 
 BG = "#0f172a"
@@ -120,14 +123,24 @@ class LauncherApp:
         self.cam_var = tk.IntVar(value=self.settings["camera_index"])
         self.bpm_var = tk.IntVar(value=self.settings["demo_bpm"])
         self.dur_var = tk.IntVar(value=self.settings["demo_duration"])
+        self.low_var = tk.IntVar(value=self.settings["alert_low"])
+        self.high_var = tk.IntVar(value=self.settings["alert_high"])
         rows = [("Kamera no", self.cam_var, 0, 5),
                 ("Demo nabzı (BPM)", self.bpm_var, 40, 180),
-                ("Demo süresi (sn)", self.dur_var, 10, 120)]
+                ("Demo süresi (sn)", self.dur_var, 10, 120),
+                ("Kritik düşük nabız", self.low_var, 35, 70),
+                ("Kritik yüksek nabız", self.high_var, 90, 200)]
         for i, (label, var, lo, hi) in enumerate(rows, start=2):
             ttk.Label(card, text=label).grid(row=i, column=0, sticky="w", pady=(10, 0))
             tk.Spinbox(card, from_=lo, to=hi, textvariable=var, width=8, font=("Segoe UI", 10),
                        bg="#0b1220", fg=TEXT, buttonbackground=CARD, relief="flat",
                        insertbackground=TEXT).grid(row=i, column=1, sticky="w", pady=(10, 0))
+
+        self.voice_var = tk.BooleanVar(value=bool(self.settings["voice_alert"]))
+        tk.Checkbutton(card, text="Kritik nabızda sesli uyarı (erkek sesi)", variable=self.voice_var,
+                       bg=CARD, fg=TEXT, selectcolor="#0b1220", activebackground=CARD,
+                       activeforeground=TEXT, font=("Segoe UI", 10)).grid(
+            row=len(rows) + 2, column=0, columnspan=2, sticky="w", pady=(12, 0))
 
         ttk.Button(self.frame, text="Kaydet", style="Accent.TButton",
                    command=self.save_and_back).pack(padx=28, pady=(18, 0), fill="x")
@@ -140,6 +153,9 @@ class LauncherApp:
                 camera_index=int(self.cam_var.get()),
                 demo_bpm=int(self.bpm_var.get()),
                 demo_duration=int(self.dur_var.get()),
+                alert_low=int(self.low_var.get()),
+                alert_high=int(self.high_var.get()),
+                voice_alert=bool(self.voice_var.get()),
             )
         except (tk.TclError, ValueError):
             messagebox.showerror("Hata", "Lütfen ayarlara geçerli sayılar girin.")
