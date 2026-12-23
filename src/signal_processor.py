@@ -64,8 +64,12 @@ class RPPGSignalProcessor:
         low_hz: float = 0.7,
         high_hz: float = 3.0,
         bpm_smoothing: float = 0.22,
-        max_rate: float = 4.0,
-        catchup_rate: float = 15.0,
+        max_rate: float = 2.0,
+        catchup_rate: float = 8.0,
+        catchup_after: float = 2.5,
+        warmup_rate: float = 5.0,
+        hold_confidence: float = 25.0,
+        median_size: int = 31,
     ) -> None:
         self.window_seconds = window_seconds
         self.min_seconds = min_seconds
@@ -74,12 +78,15 @@ class RPPGSignalProcessor:
         self.bpm_smoothing = bpm_smoothing
         self.max_rate = max_rate
         self.catchup_rate = catchup_rate
+        self.catchup_after = catchup_after
+        self.warmup_rate = warmup_rate
+        self.hold_confidence = hold_confidence
 
         self._timestamps: Deque[float] = deque()
         self._values: Deque[float] = deque()
         self._rgb: Deque[Optional[Tuple[float, float, float]]] = deque()
         self._smoothed_bpm: Optional[float] = None
-        self._recent_bpms: Deque[float] = deque(maxlen=9)
+        self._recent_bpms: Deque[float] = deque(maxlen=median_size)
         self._display_bpm: Optional[float] = None
         self._display_time: Optional[float] = None
         self._far_since: Optional[float] = None
@@ -114,12 +121,16 @@ class RPPGSignalProcessor:
 
     def _update_display(self, now: float, confidence: float, progress: float) -> None:
         target = float(self._smoothed_bpm)
-        if self._display_bpm is None or self._display_time is None or progress < 0.95:
+        if self._display_bpm is None or self._display_time is None:
             self._display_bpm, self._display_time = target, now
             return
         dt = max(0.0, now - self._display_time)
         self._display_time = now
-        if confidence < 15.0:
+        if progress < 0.95:
+            step = self.warmup_rate * dt
+            self._display_bpm += float(np.clip(target - self._display_bpm, -step, step))
+            return
+        if confidence < self.hold_confidence:
             return
         gap = target - self._display_bpm
         if abs(gap) > 10.0:
@@ -127,7 +138,7 @@ class RPPGSignalProcessor:
                 self._far_since = now
         else:
             self._far_since = None
-        fast = self._far_since is not None and now - self._far_since >= 1.0
+        fast = self._far_since is not None and now - self._far_since >= self.catchup_after
         step = (self.catchup_rate if fast else self.max_rate) * dt
         self._display_bpm += float(np.clip(gap, -step, step))
 
