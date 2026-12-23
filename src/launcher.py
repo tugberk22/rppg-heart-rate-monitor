@@ -142,8 +142,23 @@ class LauncherApp:
                        activeforeground=TEXT, font=("Segoe UI", 10)).grid(
             row=len(rows) + 2, column=0, columnspan=2, sticky="w", pady=(12, 0))
 
+        ttk.Button(card, text="🔊  Sesi test et", style="Ghost.TButton",
+                   command=self.test_voice).grid(row=len(rows) + 3, column=0, columnspan=2,
+                                                 sticky="we", pady=(10, 0))
+
         ttk.Button(self.frame, text="Kaydet", style="Accent.TButton",
                    command=self.save_and_back).pack(padx=28, pady=(18, 0), fill="x")
+
+    def test_voice(self) -> None:
+        """Kritik nabız uyarısının sesini bir kez çalar (hoparlör kontrolü)."""
+        from src.alerts import SOUNDS_DIR, speak
+
+        clip = SOUNDS_DIR / "nabiz_yuksek.mp3"
+        speak(
+            "Dikkat! Nabzınız çok yüksek.",
+            "Warning! Your heart rate is high.",
+            clip if clip.exists() else None,
+        )
 
     # ---------- Eylemler ----------
     def save_and_back(self) -> None:

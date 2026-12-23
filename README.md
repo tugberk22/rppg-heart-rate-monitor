@@ -99,7 +99,7 @@ Hareket, ışık kayması ve sensör gürültüsü içeren 30 sentetik ölçümd
 Philipp Rouast'ın rPPG demosundan (heartbeat / VitalLens) esinlenilerek ölçüm koşullarını canlı izleyen bir yönlendirme sistemi eklendi.
 
 - **Canlı yönlendirme:** Kamera görüntüsünün üstündeki şerit tek ve en önemli ipucunu gösterir: yüz bulunamadı, kameraya yaklaşın / uzaklaşın, sağa / sola kayın, ortam karanlık veya çok parlak, başınızı sabit tutun, saçınızı kulak arkasına alın, sinyal zayıf. Koşullar iyiyse yeşil "Mükemmel koşullar" görünür.
-- **Kritik nabız uyarısı:** Güvenilir bir ölçümde nabız 4 saniye boyunca kritik sınırların dışında kalırsa ekranda kırmızı uyarı çıkar ve **erkek sesiyle** sesli uyarı verilir (25 saniyede en fazla bir kez). Varsayılan sınırlar 50 ve 120 BPM'dir; **Ayarlar** ekranından değiştirilebilir veya sesli uyarı kapatılabilir (`--no-voice`).
+- **Kritik nabız uyarısı:** Güvenilir bir ölçümde nabız 4 saniye boyunca kritik sınırların dışında kalırsa ekranda kırmızı uyarı çıkar ve **erkek sesiyle** sesli uyarı verilir (25 saniyede en fazla bir kez). Varsayılan sınırlar 50 ve 120 BPM'dir; **Ayarlar** ekranından değiştirilebilir, sesli uyarı kapatılabilir (`--no-voice`) ve **Sesi test et** düğmesiyle hoparlör denenebilir.
 - **Ses:** Uyarılar `assets/sounds` klasöründeki hazır **Türkçe erkek ses** kayıtlarıyla (Microsoft Ahmet sesi, `edge-tts` ile bir kez üretildi) çalınır; internet veya ek kurulum gerekmez. Kayıtlar bulunamazsa Windows'un konuşma motoru yedek olarak kullanılır.
 
 > Bu uygulama tıbbi cihaz değildir; uyarılar yalnızca bilgilendirme amaçlıdır.
