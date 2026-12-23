@@ -1,13 +1,3 @@
-"""Web Kamerasından Temassız Nabız Ölçer (rPPG) - Ana Giriş Noktası.
-
-Kullanım:
-    py main.py                      # Başlangıç ekranı (kullanıcı adı + ayarlar)
-    py main.py --camera             # Doğrudan canlı webcam modu
-    py main.py --demo               # Kamerasız sentetik demo (72 BPM)
-    py main.py --demo --bpm 88      # Farklı bir hedef BPM ile demo
-    py main.py --video dosya.mp4    # Kayıtlı yüz videosu üzerinden ölçüm
-"""
-
 import argparse
 import sys
 from typing import Optional
@@ -30,7 +20,6 @@ def run_demo(
     user_name: str = "",
     alarm: Optional[HeartRateAlarm] = None,
 ) -> float:
-    """Bilinen bir nabız değeriyle sentetik demo çalıştırır."""
     processor = RPPGSignalProcessor(window_seconds=15.0, min_seconds=5.0)
     renderer = RPPGHUDRenderer()
     fps = 30.0
@@ -88,16 +77,13 @@ def run_camera_or_video(
     user_name: str = "",
     alarm: Optional[HeartRateAlarm] = None,
 ) -> None:
-    """Webcam (source=0) veya video dosyası üzerinden canlı rPPG ölçümü yapar."""
     if isinstance(source, int) and sys.platform.startswith("win"):
-        # DirectShow, Windows'ta daha kararlı FPS sağlar; açılmazsa varsayılana dön
         cap = cv2.VideoCapture(source, cv2.CAP_DSHOW)
         if not cap.isOpened():
             cap = cv2.VideoCapture(source)
     else:
         cap = cv2.VideoCapture(source)
     if isinstance(source, int) and cap.isOpened():
-        # Sabit çözünürlük ve 30 FPS: düzenli örnekleme nabız frekansının doğruluğunu artırır
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
         cap.set(cv2.CAP_PROP_FPS, 30)

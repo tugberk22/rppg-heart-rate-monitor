@@ -1,11 +1,3 @@
-"""Kritik nabız seviyelerinde Türkçe erkek sesiyle sesli uyarı.
-
-Nabız, güvenilir bir ölçümle birkaç saniye boyunca belirlenen sınırların
-dışında kalırsa Windows'un yerleşik konuşma motoruyla (Türkçe erkek ses
-"Microsoft Tolga" yüklüyse Türkçe, değilse İngilizce erkek ses) uyarı verilir.
-Konuşma ayrı bir süreçte çalışır, görüntü donmaz.
-"""
-
 import subprocess
 import sys
 import threading
@@ -20,11 +12,6 @@ SOUNDS_DIR = Path(__file__).resolve().parent.parent / "assets" / "sounds"
 
 
 def speak(tr_text: str, en_text: str, audio_file: Optional[Path] = None) -> None:
-    """Uyarıyı arka planda erkek sesiyle okur (yalnızca Windows).
-
-    audio_file verilirse hazır Türkçe erkek ses kaydı (tr-TR Ahmet) çalınır; kayıt
-    yoksa Windows konuşma motoru kullanılır.
-    """
     if not sys.platform.startswith("win") or not SPEAK_SCRIPT.exists():
         print(f"[Sesli uyarı] {tr_text}")
         return
@@ -48,8 +35,6 @@ def speak(tr_text: str, en_text: str, audio_file: Optional[Path] = None) -> None
 
 
 class HeartRateAlarm:
-    """Nabız kritik sınırların dışında kalınca sesli uyarı veren bekçi."""
-
     def __init__(
         self,
         low_bpm: float = 50.0,
@@ -67,14 +52,13 @@ class HeartRateAlarm:
         self.min_confidence = min_confidence
         self._out_since: Optional[float] = None
         self._last_alert = -1e9
-        self.active_message: Optional[str] = None  # ekranda gösterilecek kırmızı uyarı
+        self.active_message: Optional[str] = None
 
     def reset(self) -> None:
         self._out_since = None
         self.active_message = None
 
     def update(self, estimate: PulseEstimate, now: Optional[float] = None) -> Optional[str]:
-        """Yeni tahmini değerlendirir; uyarı verildiyse metnini döndürür."""
         now = time.monotonic() if now is None else now
         bpm = estimate.bpm
         reliable = bpm is not None and estimate.confidence >= self.min_confidence and estimate.progress >= 0.95

@@ -1,5 +1,3 @@
-"""Canlı rPPG arayüzünü (kamera görüntüsü + nabız dalgası + FFT spektrumu + BPM) çizen modül."""
-
 from pathlib import Path
 from typing import List, Optional, Tuple
 import cv2
@@ -24,7 +22,6 @@ FONT_BOLD_CANDIDATES = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 ]
 
-# Arayüz renk paleti (RGB)
 BG = (11, 17, 32)
 CARD = (22, 31, 50)
 BORDER = (45, 58, 82)
@@ -49,8 +46,6 @@ def _load_font(size: int, bold: bool = False):
 
 
 class RPPGHUDRenderer:
-    """Kamera karesi ve sağ taraftaki canlı sinyal analiz panelini birleştirir."""
-
     def __init__(self, panel_width: int = 400, frame_height: int = 480) -> None:
         self.panel_width = panel_width
         self.frame_height = frame_height
@@ -63,10 +58,31 @@ class RPPGHUDRenderer:
         self._session_bpms: List[float] = []
 
     def reset_stats(self) -> None:
-        """Oturum istatistiklerini (min / ortalama / maks) sıfırlar."""
         self._session_bpms.clear()
 
-    def _draw_rois(self, frame: np.ndarray, rois: Optional[FaceROIs]) -> np.ndarray:
+    @staticmethod
+    def _cheek_heatmap(frame: np.ndarray, out: np.ndarray, rect, beat: float) -> None:
+        rx, ry, rw, rh = rect
+        roi = frame[ry : ry + rh, rx : rx + rw]
+        if roi.size == 0:
+            return
+        step = max(5, min(rw, rh) // 6)
+        green = cv2.blur(roi[:, :, 1].astype(np.float32), (step, step))
+        mean, std = float(green.mean()), float(green.std()) + 1e-6
+        ycrcb = cv2.cvtColor(roi, cv2.COLOR_BGR2YCrCb)
+        skin = cv2.inRange(ycrcb, np.array([40, 130, 75], np.uint8), np.array([235, 178, 132], np.uint8))
+        pulse = 0.5 + 0.5 * float(np.clip(beat, -1.0, 1.0))
+        for y in range(step // 2, rh, step):
+            for x in range(step // 2, rw, step):
+                if skin[y, x] == 0:
+                    continue
+                local = float(np.clip((green[y, x] - mean) / (2.5 * std), -0.5, 0.5)) + 0.5
+                heat = float(np.clip(0.35 * local + 0.65 * pulse, 0.0, 1.0))
+                color = (int(40 + 100 * heat), int(150 + 105 * heat), int(40 + 100 * heat))
+                radius = 1 + int(round(heat * max(2, step // 3)))
+                cv2.circle(out, (rx + x, ry + y), radius, color, -1, cv2.LINE_AA)
+
+    def _draw_rois(self, frame: np.ndarray, rois: Optional[FaceROIs], beat: float = 0.0) -> np.ndarray:
         out = frame.copy()
         if rois is None:
             return out
@@ -75,11 +91,14 @@ class RPPGHUDRenderer:
         cv2.rectangle(out, (fx, fy), (fx + fw, fy + fh), (80, 190, 255), 2, cv2.LINE_AA)
 
         overlay = out.copy()
-        for (rx, ry, rw, rh) in (rois.forehead, rois.left_cheek, rois.right_cheek):
-            cv2.rectangle(overlay, (rx, ry), (rx + rw, ry + rh), (34, 210, 120), -1)
-            cv2.rectangle(out, (rx, ry), (rx + rw, ry + rh), (52, 235, 145), 2, cv2.LINE_AA)
+        rx, ry, rw, rh = rois.forehead
+        cv2.rectangle(overlay, (rx, ry), (rx + rw, ry + rh), (34, 210, 120), -1)
+        cv2.rectangle(out, (rx, ry), (rx + rw, ry + rh), (52, 235, 145), 2, cv2.LINE_AA)
+        for rect in (rois.left_cheek, rois.right_cheek):
+            self._cheek_heatmap(frame, out, rect, beat)
+            rx, ry, rw, rh = rect
+            cv2.rectangle(out, (rx, ry), (rx + rw, ry + rh), (52, 235, 145), 1, cv2.LINE_AA)
 
-        # Kulak ve boğaz bölgeleri (mavi tonda)
         for _name, (rx, ry, rw, rh) in getattr(rois, "extra_regions", []):
             cv2.rectangle(overlay, (rx, ry), (rx + rw, ry + rh), (235, 170, 60), -1)
             cv2.rectangle(out, (rx, ry), (rx + rw, ry + rh), (250, 190, 80), 2, cv2.LINE_AA)
@@ -88,7 +107,6 @@ class RPPGHUDRenderer:
         return out
 
 
-    # ---------- Yardımcı çizimler (Pillow, RGB) ----------
     @staticmethod
     def _card(draw: ImageDraw.ImageDraw, box: Tuple[int, int, int, int]) -> None:
         draw.rounded_rectangle(box, radius=10, fill=CARD, outline=BORDER, width=1)
@@ -120,7 +138,6 @@ class RPPGHUDRenderer:
         draw.line(pts, fill=color, width=2, joint="curve")
 
     def _draw_banners(self, cam_bgr: np.ndarray, guidance, alert_message: Optional[str]) -> np.ndarray:
-        """Kamera görüntüsünün üstüne yönlendirme, altına kritik uyarı şeridi çizer."""
         img = Image.fromarray(cv2.cvtColor(cam_bgr, cv2.COLOR_BGR2RGB)).convert("RGBA")
         layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
         d = ImageDraw.Draw(layer)
@@ -156,11 +173,11 @@ class RPPGHUDRenderer:
         guidance=None,
         alert_message: Optional[str] = None,
     ) -> np.ndarray:
-        """Kamera görüntüsü + modern analiz panelini tek bir HUD karesi olarak döndürür."""
         fh, fw = bgr_frame.shape[:2]
         scale = self.frame_height / float(max(fh, 1))
         new_w = int(round(fw * scale))
-        cam_view = cv2.resize(self._draw_rois(bgr_frame, rois), (new_w, self.frame_height))
+        beat = float(estimate.waveform[-1]) if estimate.waveform.size else 0.0
+        cam_view = cv2.resize(self._draw_rois(bgr_frame, rois, beat), (new_w, self.frame_height))
         if guidance is not None or alert_message:
             cam_view = self._draw_banners(cam_view, guidance, alert_message)
 
@@ -171,7 +188,6 @@ class RPPGHUDRenderer:
         if good:
             self._session_bpms.append(float(estimate.bpm))
 
-        # Başlık
         d.text((pad, 12), "Temassız Nabız Ölçer", font=self.font_title, fill=TEXT)
         chip = f"rPPG · {getattr(estimate, 'method', 'GREEN')}"
         cw = int(d.textlength(chip, font=self.font_tiny)) + 14
@@ -179,7 +195,6 @@ class RPPGHUDRenderer:
         d.text((W - pad - cw + 7, 18), chip, font=self.font_tiny, fill=BLUE)
         d.text((pad, 38), mode_label, font=self.font_small, fill=MUTED)
 
-        # BPM kartı (atan kalp + büyük sayı + bölge etiketi)
         self._card(d, (pad, 60, W - pad, 146))
         beat = float(estimate.waveform[-1]) if estimate.waveform.size else 0.0
         heart_color = RED if estimate.bpm is not None else BORDER
@@ -195,7 +210,6 @@ class RPPGHUDRenderer:
             d.text((W - pad - 12 - zw + 9, 95), zone, font=self.font_label, fill=zcolor)
         d.text((pad + 14, 124), estimate.status_message, font=self.font_small, fill=TEXT)
 
-        # İlerleme ve kalite çubukları
         half = (W - 2 * pad - 14) // 2
         d.text((pad, 156), f"Ölçüm  {estimate.elapsed_seconds:.0f} sn", font=self.font_tiny, fill=MUTED)
         self._bar(d, pad, 172, half, estimate.progress, BLUE)
@@ -203,7 +217,6 @@ class RPPGHUDRenderer:
         d.text((x2, 156), f"Sinyal kalitesi  %{estimate.confidence:.0f}", font=self.font_tiny, fill=MUTED)
         self._bar(d, x2, 172, half, estimate.confidence / 100.0, GREEN if estimate.confidence >= 40 else AMBER)
 
-        # Oturum istatistikleri
         if self._session_bpms:
             arr = np.asarray(self._session_bpms)
             stats = f"Min {arr.min():.0f}   ·   Ort {arr.mean():.0f}   ·   Maks {arr.max():.0f}"
@@ -213,14 +226,12 @@ class RPPGHUDRenderer:
         fps_txt = f"{estimate.sample_rate:.0f} FPS"
         d.text((W - pad - int(d.textlength(fps_txt, font=self.font_small)), 188), fps_txt, font=self.font_small, fill=MUTED)
 
-        # Nabız dalgası
         d.text((pad, 214), "Canlı nabız dalgası", font=self.font_label, fill=GREEN)
         wbox = (pad, 232, W - pad, 316)
         self._card(d, wbox)
         mid = (wbox[1] + wbox[3]) / 2
         self._plot(d, wbox, mid - estimate.waveform * (wbox[3] - wbox[1]) * 0.38, GREEN, True)
 
-        # Frekans spektrumu
         d.text((pad, 326), "Frekans spektrumu (42 - 180 BPM)", font=self.font_label, fill=AMBER)
         sbox = (pad, 344, W - pad, 428)
         self._card(d, sbox)

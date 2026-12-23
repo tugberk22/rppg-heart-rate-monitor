@@ -1,7 +1,3 @@
-# Sesli uyari.
-# -AudioFile verilirse hazir Turkce erkek ses kaydini (assets/sounds) calar.
-# Aksi halde Windows konusma motoruyla erkek sesi kullanir: Turkce erkek ses (Microsoft Tolga)
-# yukluyse Turkce, degilse Ingilizce erkek ses (David/Mark) ile konusur.
 param(
     [string]$TrText = "Dikkat",
     [string]$EnText = "Warning",
@@ -53,7 +49,6 @@ try {
     (New-Object System.Media.SoundPlayer($mem)).PlaySync()
 }
 catch {
-    # Yedek yol: klasik SAPI (System.Speech) erkek sesi
     Add-Type -AssemblyName System.Speech
     $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
     try { $s.SelectVoiceByHints([System.Speech.Synthesis.VoiceGender]::Male) } catch {}

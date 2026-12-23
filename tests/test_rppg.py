@@ -1,5 +1,3 @@
-"""rPPG sinyal işleme, FFT bant geçiren filtre ve HUD çizimi doğrulama testleri."""
-
 import unittest
 import numpy as np
 
@@ -12,7 +10,6 @@ from src.guidance import MeasurementCoach
 
 class TestRPPGSystem(unittest.TestCase):
     def test_fft_bpm_accuracy_across_rates(self) -> None:
-        """60, 72, 95 ve 118 BPM sinyalleri ±2 BPM hata içinde yakalanmalı."""
         rng = np.random.default_rng(42)
         for true_bpm in (60.0, 72.0, 95.0, 118.0):
             processor = RPPGSignalProcessor(window_seconds=15.0, min_seconds=5.0)
@@ -21,7 +18,6 @@ class TestRPPGSystem(unittest.TestCase):
             while t < 18.0:
                 val = generate_pulse_sample(t, true_bpm=true_bpm, noise_std=0.12, seed_val=step_idx)
                 processor.add_sample(t, val)
-                # Gerçek webcam FPS dalgalanmasını simüle et (26-34 FPS arası)
                 t += float(rng.uniform(0.029, 0.038))
                 step_idx += 1
 
@@ -35,13 +31,12 @@ class TestRPPGSystem(unittest.TestCase):
             self.assertGreater(est.confidence, 40.0)
 
     def test_synthetic_demo_and_hud_render(self) -> None:
-        """Sentetik yüz kareleri ve HUD arayüzü hatasız çalışmalı."""
         processor = RPPGSignalProcessor(window_seconds=15.0, min_seconds=5.0)
         renderer = RPPGHUDRenderer()
         last_hud = None
         last_est = None
 
-        for i in range(480):  # 16 sn @ 30 FPS
+        for i in range(480):
             t = i / 30.0
             frame, rois = render_synthetic_face_frame(t, true_bpm=78.0)
             processor.add_sample(t, rois.green_mean)
@@ -57,7 +52,6 @@ class TestRPPGSystem(unittest.TestCase):
         self.assertGreater(last_hud.shape[1], 800)
 
     def test_critical_alarm_waits_then_fires_once(self) -> None:
-        """Kritik nabız birkaç saniye sürünce bir kez uyarmalı, sonra beklemeli."""
         processor = RPPGSignalProcessor(window_seconds=15.0, min_seconds=5.0)
         alarm = HeartRateAlarm(low_bpm=50, high_bpm=120, enabled=False, hold_seconds=3.0)
         fired = []

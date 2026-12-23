@@ -1,5 +1,3 @@
-"""Başlangıç ekranı: kullanıcı adı girişi ve ayarlar (Tkinter)."""
-
 import json
 import tkinter as tk
 from pathlib import Path
@@ -9,13 +7,13 @@ SETTINGS_PATH = Path.home() / ".rppg_settings.json"
 
 DEFAULT_SETTINGS = {
     "user_name": "",
-    "mode": "camera",  # camera | demo
+    "mode": "camera",
     "camera_index": 0,
     "demo_bpm": 72,
     "demo_duration": 20,
-    "voice_alert": True,   # kritik nabızda erkek sesiyle uyarı
-    "alert_low": 50,       # bu değerin altı kritik düşük
-    "alert_high": 120,     # bu değerin üstü kritik yüksek
+    "voice_alert": True,
+    "alert_low": 50,
+    "alert_high": 120,
 }
 
 BG = "#0f172a"
@@ -42,8 +40,6 @@ def save_settings(data: dict) -> None:
 
 
 class LauncherApp:
-    """Kullanıcı adını alır, ayarları gösterir ve seçimi döndürür."""
-
     def __init__(self) -> None:
         self.settings = load_settings()
         self.result = None
@@ -70,7 +66,6 @@ class LauncherApp:
         self.frame.pack(fill="both", expand=True, pady=(0, 24))
         self.show_login()
 
-    # ---------- Ekranlar ----------
     def _clear(self) -> None:
         for child in self.frame.winfo_children():
             child.destroy()
@@ -150,7 +145,6 @@ class LauncherApp:
                    command=self.save_and_back).pack(padx=28, pady=(18, 0), fill="x")
 
     def test_voice(self) -> None:
-        """Kritik nabız uyarısının sesini bir kez çalar (hoparlör kontrolü)."""
         from src.alerts import SOUNDS_DIR, speak
 
         clip = SOUNDS_DIR / "nabiz_yuksek.mp3"
@@ -160,7 +154,6 @@ class LauncherApp:
             clip if clip.exists() else None,
         )
 
-    # ---------- Eylemler ----------
     def save_and_back(self) -> None:
         try:
             self.settings.update(
@@ -194,5 +187,4 @@ class LauncherApp:
 
 
 def run_launcher():
-    """Başlangıç ekranını gösterir; kullanıcı başlatırsa ayar sözlüğünü döndürür."""
     return LauncherApp().run()

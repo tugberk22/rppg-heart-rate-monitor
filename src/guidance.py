@@ -1,9 +1,3 @@
-"""Kullanıcıyı en iyi ölçüm koşullarına yönlendiren canlı ipuçları.
-
-Yüz konumu, mesafe, ışık ve hareket kontrol edilir; ekranda tek ve en önemli
-ipucu gösterilir. rPPG doğruluğu en çok bu koşullara bağlıdır.
-"""
-
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
@@ -18,15 +12,13 @@ OK, WARN, BAD = "ok", "warn", "bad"
 @dataclass
 class Guidance:
     text: str
-    level: str  # ok | warn | bad
+    level: str
 
 
 class MeasurementCoach:
-    """Kare kare ölçüm koşullarını değerlendirip kullanıcıya ipucu üretir."""
-
     def __init__(self) -> None:
         self._last_center: Optional[Tuple[float, float]] = None
-        self._motion = 0.0  # yumuşatılmış hareket miktarı (yüz genişliğine oranla)
+        self._motion = 0.0
 
     def reset(self) -> None:
         self._last_center = None
@@ -46,7 +38,6 @@ class MeasurementCoach:
         fx, fy, fw, fh = rois.face_box
         cx, cy = fx + fw / 2.0, fy + fh / 2.0
 
-        # Hareket: yüz merkezinin kareler arası kayması (yüz genişliğine göre)
         if self._last_center is not None:
             jump = np.hypot(cx - self._last_center[0], cy - self._last_center[1]) / max(fw, 1)
             self._motion = 0.8 * self._motion + 0.2 * jump
